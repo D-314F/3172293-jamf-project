@@ -1,8 +1,18 @@
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, UtensilsCrossed, Sparkles, Search } from "lucide-react";
-import { Button, Card } from "@/shared";
+import {
+  ArrowLeft,
+  UtensilsCrossed,
+  Sparkles,
+  Search,
+  Tag,
+  PackageCheck,
+  ChefHat,
+  Info,
+} from "lucide-react";
+import { Button, Card, Modal } from "@/shared";
 import { getDishes } from "@/features/dishes/services/dishServices";
+import { hasPermission } from "@/features/permissions/services/permissionServices";
 import {
   resolveDishImage,
   normalizeCategoryLabel,
@@ -24,18 +34,24 @@ export default function ViewMenuPage() {
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState("Todas");
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedDish, setSelectedDish] = useState(null);
+  const [canCreateOrder, setCanCreateOrder] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
 
     const loadDishes = async () => {
       try {
-        const data = await getDishes();
+        const [data, createOrderPerm] = await Promise.all([
+          getDishes(),
+          hasPermission("create_orders").catch(() => false),
+        ]);
         if (isMounted) {
           const activeDishes = (Array.isArray(data) ? data : []).filter(
             (d) => d.isActive !== false && d.status !== "Deshabilitado"
           );
           setDishes(activeDishes);
+          setCanCreateOrder(Boolean(createOrderPerm));
         }
       } catch (err) {
         console.error("Error al cargar el menú:", err);
@@ -65,6 +81,31 @@ export default function ViewMenuPage() {
     });
   }, [dishes, activeCategory, searchQuery]);
 
+  const selectedDishMeta = useMemo(() => {
+    if (!selectedDish) return null;
+    const categoryLabel = normalizeCategoryLabel(
+      selectedDish.category || selectedDish.dishCategory
+    );
+    const stock = Number(
+      selectedDish.effectiveStock ??
+        selectedDish.stock ??
+        selectedDish.dishStock ??
+        0
+    );
+    return {
+      name: selectedDish.dishName || selectedDish.nombre || "Platillo",
+      description:
+        selectedDish.description ||
+        selectedDish.descripcion ||
+        "Preparación artesanal elaborada al momento por nuestra cocina.",
+      categoryLabel,
+      stock,
+      priceFormatted: formatCopPrice(selectedDish.price),
+      imageUrl: resolveDishImage(selectedDish),
+      inventoryName: selectedDish.inventoryName || null,
+    };
+  }, [selectedDish]);
+
   return (
     <div className="min-h-screen w-full px-4 sm:px-6 lg:px-10 py-6 sm:py-8">
       <div className="max-w-7xl mx-auto flex flex-col gap-4">
@@ -89,7 +130,7 @@ export default function ViewMenuPage() {
                   Menú del Restaurante
                 </h1>
                 <p className="text-medium text-[var(--color-text-muted)]">
-                  Platillos activos sincronizados en tiempo real con cocina
+                  Toca cualquier platillo para consultar su descripción completa y disponibilidad en cocina
                 </p>
               </div>
             </div>
@@ -164,7 +205,7 @@ export default function ViewMenuPage() {
             No se encontraron platillos en esta categoría.
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {filteredItems.map((item) => {
               const categoryLabel = normalizeCategoryLabel(
                 item.category || item.dishCategory
@@ -175,6 +216,7 @@ export default function ViewMenuPage() {
               return (
                 <Card
                   key={item.id}
+                  onClick={() => setSelectedDish(item)}
                   title={item.dishName}
                   description={item.description}
                   imageUrl={resolveDishImage(item)}
@@ -192,6 +234,143 @@ export default function ViewMenuPage() {
           </div>
         )}
       </div>
+
+      {/* Modal de Detalle Completo del Platillo (Vertical en mobile/tablet, Horizontal sin scroll en desktop) */}
+      <Modal
+        isOpen={Boolean(selectedDishMeta)}
+        onClose={() => setSelectedDish(null)}
+        title={selectedDishMeta?.name || "Detalle del platillo"}
+        className="!max-w-lg lg:!max-w-3xl"
+      >
+        {selectedDishMeta && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            {/* Columna Izquierda (en Desktop): Imagen principal en alta visibilidad */}
+            <div className="lg:col-span-5 relative w-full h-56 sm:h-64 lg:h-auto lg:min-h-[320px] rounded-2xl overflow-hidden border border-[var(--color-brand)]/30 bg-[var(--color-surface-dark)]">
+              <img
+                src={selectedDishMeta.imageUrl}
+                alt={selectedDishMeta.name}
+                className="w-full h-full object-cover"
+              />
+              <span className="absolute top-3 left-3 px-3 py-1 rounded-full text-small font-semibold bg-[var(--color-background-inverse)]/90 text-[var(--color-brand)] border border-[var(--color-brand)]/40 backdrop-blur-sm">
+                {selectedDishMeta.categoryLabel}
+              </span>
+              <span
+                className={`absolute top-3 right-3 px-3 py-1 rounded-full text-small font-bold shadow ${
+                  selectedDishMeta.stock <= 0
+                    ? "bg-[var(--color-error)] text-[var(--color-text-on-solid)]"
+                    : "bg-black/80 text-white backdrop-blur-sm"
+                }`}
+              >
+                {selectedDishMeta.stock <= 0
+                  ? "Agotado"
+                  : `${selectedDishMeta.stock} porciones disp.`}
+              </span>
+            </div>
+
+            {/* Columna Derecha (en Desktop): Precio, Descripción, Ficha y Acciones */}
+            <div className="lg:col-span-7 flex flex-col justify-between gap-4">
+              <div className="space-y-3.5">
+                {/* Precio destacado y estado */}
+                <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[var(--color-surface-dark)] border border-[var(--color-border)]/70">
+                  <div>
+                    <p className="text-caption uppercase tracking-wider text-[var(--color-text-muted)]">
+                      Precio en carta (impoconsumo incl.)
+                    </p>
+                    <p className="text-2xl font-extrabold font-[var(--font-heading)] text-[var(--color-brand)]">
+                      {selectedDishMeta.priceFormatted}
+                    </p>
+                  </div>
+                  <span
+                    className={`px-3 py-1.5 rounded-xl text-caption font-bold border ${
+                      selectedDishMeta.stock > 0
+                        ? "bg-[var(--color-success)]/15 text-[var(--color-success)] border-[var(--color-success)]/40"
+                        : "bg-[var(--color-error)]/15 text-[var(--color-error)] border-[var(--color-error)]/40"
+                    }`}
+                  >
+                    {selectedDishMeta.stock > 0 ? "Disponible ahora" : "Sin existencias"}
+                  </span>
+                </div>
+
+                {/* Descripción completa sin recortes */}
+                <div className="space-y-1.5">
+                  <p className="text-small font-bold text-[var(--color-brand)] flex items-center gap-1.5">
+                    <Info className="w-4 h-4" />
+                    Descripción y preparación
+                  </p>
+                  <p className="text-medium text-[var(--color-text-inverse)]/90 leading-relaxed bg-[var(--color-surface-dark)]/60 p-3.5 rounded-2xl border border-[var(--color-border)]/50">
+                    {selectedDishMeta.description}
+                  </p>
+                </div>
+
+                {/* Ficha rápida de información */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="p-3 rounded-xl bg-[var(--color-surface-dark)] border border-[var(--color-border)]/50">
+                    <p className="text-caption text-[var(--color-text-muted)] flex items-center gap-1">
+                      <Tag className="w-3.5 h-3.5 text-[var(--color-brand)]" />
+                      Categoría
+                    </p>
+                    <p className="text-small font-bold text-[var(--color-text-inverse)] mt-0.5">
+                      {selectedDishMeta.categoryLabel}
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-[var(--color-surface-dark)] border border-[var(--color-border)]/50">
+                    <p className="text-caption text-[var(--color-text-muted)] flex items-center gap-1">
+                      <PackageCheck className="w-3.5 h-3.5 text-[var(--color-brand)]" />
+                      Disponibilidad
+                    </p>
+                    <p className="text-small font-bold text-[var(--color-text-inverse)] mt-0.5">
+                      {selectedDishMeta.stock > 0
+                        ? `${selectedDishMeta.stock} unidades en cocina`
+                        : "Temporalmente agotado"}
+                    </p>
+                  </div>
+
+                  {selectedDishMeta.inventoryName && (
+                    <div className="col-span-2 p-3 rounded-xl bg-[var(--color-surface-dark)] border border-[var(--color-border)]/50">
+                      <p className="text-caption text-[var(--color-text-muted)] flex items-center gap-1">
+                        <ChefHat className="w-3.5 h-3.5 text-[var(--color-brand)]" />
+                        Ingrediente principal sincronizado
+                      </p>
+                      <p className="text-small font-bold text-[var(--color-text-inverse)] mt-0.5">
+                        {selectedDishMeta.inventoryName}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Acciones del modal */}
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-3 pt-3 border-t border-[var(--color-border)]/40">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setSelectedDish(null)}
+                  className="w-full sm:w-auto"
+                >
+                  Cerrar
+                </Button>
+                {canCreateOrder && selectedDishMeta.stock > 0 && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      setSelectedDish(null);
+                      navigate("/dashboard/orders/create");
+                    }}
+                    className="w-full sm:w-auto"
+                  >
+                    <UtensilsCrossed className="w-4 h-4" />
+                    Ir a tomar pedido
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

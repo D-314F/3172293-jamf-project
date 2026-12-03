@@ -2,6 +2,8 @@ import { pool } from "../../config/db.js";
 
 let schemaPromise = null;
 
+const VALID_LAYOUT_MODES = ["horizontal", "square", "corridor"];
+
 export const tablesRepository = {
     async ensureSchema() {
         if (schemaPromise) return schemaPromise;
@@ -13,9 +15,13 @@ export const tablesRepository = {
                     floor_number INTEGER NOT NULL UNIQUE,
                     floor_name VARCHAR(60) NOT NULL,
                     prefix VARCHAR(8) NOT NULL DEFAULT 'A',
+                    layout_mode VARCHAR(20) NOT NULL DEFAULT 'horizontal',
                     is_active BOOLEAN NOT NULL DEFAULT TRUE,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
+
+                ALTER TABLE public.restaurant_floors
+                    ADD COLUMN IF NOT EXISTS layout_mode VARCHAR(20) NOT NULL DEFAULT 'horizontal';
 
                 CREATE TABLE IF NOT EXISTS public.restaurant_tables (
                     id SERIAL PRIMARY KEY,
@@ -38,10 +44,10 @@ export const tablesRepository = {
 
             if ((countRes.rows[0]?.total || 0) === 0) {
                 await pool.query(`
-                    INSERT INTO public.restaurant_floors (floor_number, floor_name, prefix)
+                    INSERT INTO public.restaurant_floors (floor_number, floor_name, prefix, layout_mode)
                     VALUES
-                        (1, 'Piso 1 - Salón Principal', 'A'),
-                        (2, 'Piso 2 - Terraza Lounge', 'B')
+                        (1, 'Piso 1 - Salón Principal', 'A', 'horizontal'),
+                        (2, 'Piso 2 - Terraza Lounge', 'B', 'corridor')
                     ON CONFLICT (floor_number) DO NOTHING;
 
                     INSERT INTO public.restaurant_tables (table_number, table_code, display_name, floor_id, capacity, shape, pos_x, pos_y)
@@ -78,7 +84,7 @@ export const tablesRepository = {
     async findAllFloors() {
         await this.ensureSchema();
         const res = await pool.query(
-            `SELECT id, floor_number, floor_name, prefix, is_active
+            `SELECT id, floor_number, floor_name, prefix, layout_mode, is_active
              FROM public.restaurant_floors
              WHERE is_active = TRUE
              ORDER BY floor_number ASC`
@@ -110,25 +116,96 @@ export const tablesRepository = {
         return res.rows;
     },
 
-    async createFloor({ floorName, prefix }) {
+    async createFloor({ floorName, prefix, layoutMode = "horizontal" }) {
         await this.ensureSchema();
         const maxRes = await pool.query(
             "SELECT COALESCE(MAX(floor_number), 0)::int AS max_floor FROM public.restaurant_floors"
         );
         const nextFloorNum = (maxRes.rows[0]?.max_floor || 0) + 1;
+        const activeCountRes = await pool.query(
+            "SELECT COUNT(*)::int AS active_count FROM public.restaurant_floors WHERE is_active = TRUE"
+        );
+        const displaySeq = (activeCountRes.rows[0]?.active_count || 0) + 1;
+
         const defaultPrefix =
             prefix ||
-            String.fromCharCode(64 + Math.min(26, Math.max(1, nextFloorNum)));
+            String.fromCharCode(64 + Math.min(26, Math.max(1, displaySeq)));
         const finalName =
-            String(floorName || "").trim() || `Piso ${nextFloorNum}`;
+            String(floorName || "").trim() || `Piso ${displaySeq}`;
+        const safeLayout = VALID_LAYOUT_MODES.includes(layoutMode)
+            ? layoutMode
+            : "horizontal";
 
         const res = await pool.query(
-            `INSERT INTO public.restaurant_floors (floor_number, floor_name, prefix, is_active)
-             VALUES ($1, $2, $3, TRUE)
-             RETURNING id, floor_number, floor_name, prefix, is_active`,
-            [nextFloorNum, finalName, defaultPrefix.toUpperCase().slice(0, 4)]
+            `INSERT INTO public.restaurant_floors (floor_number, floor_name, prefix, layout_mode, is_active)
+             VALUES ($1, $2, $3, $4, TRUE)
+             RETURNING id, floor_number, floor_name, prefix, layout_mode, is_active`,
+            [
+                nextFloorNum,
+                finalName,
+                defaultPrefix.toUpperCase().slice(0, 4),
+                safeLayout,
+            ]
         );
         return res.rows[0];
+    },
+
+    async updateFloor(id, { floorName, layoutMode }) {
+        await this.ensureSchema();
+        const safeLayout =
+            layoutMode && VALID_LAYOUT_MODES.includes(layoutMode)
+                ? layoutMode
+                : null;
+        const cleanName = floorName
+            ? String(floorName).trim().slice(0, 60)
+            : null;
+
+        const res = await pool.query(
+            `UPDATE public.restaurant_floors
+             SET floor_name = COALESCE($1, floor_name),
+                 layout_mode = COALESCE($2, layout_mode)
+             WHERE id = $3
+             RETURNING id, floor_number, floor_name, prefix, layout_mode, is_active`,
+            [cleanName, safeLayout, Number(id)]
+        );
+        return res.rows[0];
+    },
+
+    async deleteFloor(id) {
+        await this.ensureSchema();
+        const activeFloorsRes = await pool.query(
+            "SELECT COUNT(*)::int AS total FROM public.restaurant_floors WHERE is_active = TRUE"
+        );
+        if ((activeFloorsRes.rows[0]?.total || 0) <= 1) {
+            const err = new Error(
+                "El restaurante debe conservar al menos un piso activo."
+            );
+            err.statusCode = 400;
+            throw err;
+        }
+
+        const client = await pool.connect();
+        try {
+            await client.query("BEGIN");
+            await client.query(
+                "UPDATE public.restaurant_tables SET is_active = FALSE WHERE floor_id = $1",
+                [Number(id)]
+            );
+            const res = await client.query(
+                `UPDATE public.restaurant_floors
+                 SET is_active = FALSE
+                 WHERE id = $1
+                 RETURNING id, floor_number, floor_name`,
+                [Number(id)]
+            );
+            await client.query("COMMIT");
+            return res.rows[0];
+        } catch (err) {
+            await client.query("ROLLBACK");
+            throw err;
+        } finally {
+            client.release();
+        }
     },
 
     async createTable({
@@ -201,11 +278,37 @@ export const tablesRepository = {
         return res.rows[0];
     },
 
-    async updateLayoutBatch(tables = []) {
+    async updateLayoutBatch(tables = [], floors = []) {
         await this.ensureSchema();
         const client = await pool.connect();
         try {
             await client.query("BEGIN");
+
+            // Actualizar forma/nombre de cada piso si viene en el lote
+            if (Array.isArray(floors)) {
+                for (const fl of floors) {
+                    if (!fl || !fl.id) continue;
+                    const layoutMode =
+                        fl.layoutMode || fl.layout_mode;
+                    const safeLayout =
+                        layoutMode && VALID_LAYOUT_MODES.includes(layoutMode)
+                            ? layoutMode
+                            : null;
+                    const floorName = fl.floorName || fl.floor_name;
+                    await client.query(
+                        `UPDATE public.restaurant_floors
+                         SET layout_mode = COALESCE($1, layout_mode),
+                             floor_name = COALESCE($2, floor_name)
+                         WHERE id = $3`,
+                        [
+                            safeLayout,
+                            floorName ? String(floorName).trim().slice(0, 60) : null,
+                            Number(fl.id),
+                        ]
+                    );
+                }
+            }
+
             const updated = [];
 
             for (const item of tables) {

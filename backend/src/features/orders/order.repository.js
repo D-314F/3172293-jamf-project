@@ -1,9 +1,9 @@
 import { pool } from "../../config/db.js";
 
 export const orderRepository = {
-    // 1. Obtener todas las órdenes
+    // 1. Obtener todas las órdenes (más recientes primero para operación rápida en cocina/meseros)
     async findAll() {
-        const query = "SELECT * FROM public.orders ORDER BY id ASC";
+        const query = "SELECT * FROM public.orders ORDER BY id DESC";
         const result = await pool.query(query);
         return result.rows;
     },

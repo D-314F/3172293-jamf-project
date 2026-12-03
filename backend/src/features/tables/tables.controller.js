@@ -28,6 +28,38 @@ export const tablesController = {
         }
     },
 
+    async updateFloor(req, res) {
+        try {
+            const { id } = req.params;
+            const floor = await tablesService.updateFloor(id, req.body);
+            res.status(200).json({
+                message: "Piso actualizado correctamente",
+                floor,
+            });
+        } catch (error) {
+            console.error("Error al actualizar piso:", error);
+            res.status(error.statusCode || 500).json({
+                error: error.message || "Error al actualizar el piso",
+            });
+        }
+    },
+
+    async deleteFloor(req, res) {
+        try {
+            const { id } = req.params;
+            const deleted = await tablesService.removeFloor(id);
+            res.status(200).json({
+                message: "Piso eliminado correctamente",
+                deleted,
+            });
+        } catch (error) {
+            console.error("Error al eliminar piso:", error);
+            res.status(error.statusCode || 500).json({
+                error: error.message || "Error al eliminar el piso",
+            });
+        }
+    },
+
     async createTable(req, res) {
         try {
             const table = await tablesService.createTable(req.body);
@@ -48,10 +80,14 @@ export const tablesController = {
             const tables = Array.isArray(req.body?.tables)
                 ? req.body.tables
                 : req.body;
-            const updated = await tablesService.saveLayout(tables);
+            const floors = Array.isArray(req.body?.floors)
+                ? req.body.floors
+                : [];
+            const result = await tablesService.saveLayout(tables, floors);
             res.status(200).json({
                 message: "Distribución de mesas guardada correctamente",
-                tables: updated,
+                tables: result.tables,
+                floors: result.floors,
             });
         } catch (error) {
             console.error("Error al guardar distribución de mesas:", error);

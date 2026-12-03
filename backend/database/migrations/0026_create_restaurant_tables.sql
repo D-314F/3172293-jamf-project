@@ -6,9 +6,13 @@ CREATE TABLE IF NOT EXISTS public.restaurant_floors (
     floor_number INTEGER NOT NULL UNIQUE,
     floor_name VARCHAR(60) NOT NULL,
     prefix VARCHAR(8) NOT NULL DEFAULT 'A',
+    layout_mode VARCHAR(20) NOT NULL DEFAULT 'horizontal',
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE public.restaurant_floors
+    ADD COLUMN IF NOT EXISTS layout_mode VARCHAR(20) NOT NULL DEFAULT 'horizontal';
 
 CREATE TABLE IF NOT EXISTS public.restaurant_tables (
     id SERIAL PRIMARY KEY,
@@ -25,10 +29,10 @@ CREATE TABLE IF NOT EXISTS public.restaurant_tables (
 );
 
 -- Semilla inicial por defecto (Piso 1 con mesas A1..A8 y Piso 2 con mesas B1..B4)
-INSERT INTO public.restaurant_floors (floor_number, floor_name, prefix)
+INSERT INTO public.restaurant_floors (floor_number, floor_name, prefix, layout_mode)
 VALUES
-    (1, 'Piso 1 - Salón Principal', 'A'),
-    (2, 'Piso 2 - Terraza Lounge', 'B')
+    (1, 'Piso 1 - Salón Principal', 'A', 'horizontal'),
+    (2, 'Piso 2 - Terraza Lounge', 'B', 'corridor')
 ON CONFLICT (floor_number) DO NOTHING;
 
 INSERT INTO public.restaurant_tables (table_number, table_code, display_name, floor_id, capacity, shape, pos_x, pos_y)
@@ -43,10 +47,10 @@ FROM (
         (6,  'A6', 'A6', 1, 4, 'square', 38.00, 72.00),
         (7,  'A7', 'A7', 1, 6, 'rect',   62.00, 72.00),
         (8,  'A8', 'A8', 1, 4, 'round',  86.00, 72.00),
-        (9,  'B1', 'B1', 2, 4, 'square', 18.00, 32.00),
-        (10, 'B2', 'B2', 2, 4, 'square', 44.00, 32.00),
-        (11, 'B3', 'B3', 2, 6, 'rect',   72.00, 32.00),
-        (12, 'B4', 'B4', 2, 2, 'round',  44.00, 74.00)
+        (9,  'B1', 'B1', 2, 4, 'square', 32.00, 20.00),
+        (10, 'B2', 'B2', 2, 4, 'square', 68.00, 20.00),
+        (11, 'B3', 'B3', 2, 6, 'rect',   32.00, 68.00),
+        (12, 'B4', 'B4', 2, 2, 'round',  68.00, 68.00)
 ) AS t(table_number, table_code, display_name, floor_num, capacity, shape, pos_x, pos_y)
 JOIN public.restaurant_floors f ON f.floor_number = t.floor_num
 ON CONFLICT (table_number) DO NOTHING;

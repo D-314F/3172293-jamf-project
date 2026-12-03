@@ -24,6 +24,7 @@ function mapFloor(row) {
         floorNumber: Number(row.floor_number),
         floorName: row.floor_name,
         prefix: row.prefix,
+        layoutMode: row.layout_mode || "horizontal",
         isActive: row.is_active !== false,
     };
 }
@@ -45,8 +46,32 @@ export const tablesService = {
         const floor = await tablesRepository.createFloor({
             floorName: data.floorName || data.name,
             prefix: data.prefix,
+            layoutMode: data.layoutMode || data.layout_mode || "horizontal",
         });
         return mapFloor(floor);
+    },
+
+    async updateFloor(id, data = {}) {
+        const updated = await tablesRepository.updateFloor(id, {
+            floorName: data.floorName || data.name,
+            layoutMode: data.layoutMode || data.layout_mode,
+        });
+        if (!updated) {
+            const err = new Error("El piso indicado no existe.");
+            err.statusCode = 404;
+            throw err;
+        }
+        return mapFloor(updated);
+    },
+
+    async removeFloor(id) {
+        const deleted = await tablesRepository.deleteFloor(id);
+        if (!deleted) {
+            const err = new Error("El piso indicado no existe.");
+            err.statusCode = 404;
+            throw err;
+        }
+        return deleted;
     },
 
     async createTable(data = {}) {
@@ -59,14 +84,18 @@ export const tablesService = {
         return mapTable(table);
     },
 
-    async saveLayout(tables = []) {
+    async saveLayout(tables = [], floors = []) {
         if (!Array.isArray(tables)) {
             const err = new Error("El formato de distribución de mesas no es válido.");
             err.statusCode = 400;
             throw err;
         }
-        const updated = await tablesRepository.updateLayoutBatch(tables);
-        return updated.map(mapTable);
+        const updated = await tablesRepository.updateLayoutBatch(tables, floors);
+        const freshFloors = await tablesRepository.findAllFloors();
+        return {
+            tables: updated.map(mapTable),
+            floors: freshFloors.map(mapFloor),
+        };
     },
 
     async removeTable(id) {
