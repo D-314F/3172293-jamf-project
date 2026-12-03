@@ -1,5 +1,4 @@
-// Reemplaza todo: frontend/src/features/orders/components/EditOrderContent.jsx
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -8,28 +7,30 @@ import {
   UtensilsCrossed,
   ClipboardList,
   Trash2,
+  Utensils,
+  ShoppingBag,
+  Bike,
+  CreditCard,
 } from "lucide-react";
 import { Select, Input, Button, Checkbox, IconButton } from "@/shared";
-import { ESTADOS_ORDEN } from "../data/ordersData";
+import { ESTADOS_ORDEN, TIPOS_SERVICIO } from "../data/ordersData";
 import { orderSchema } from "../schemas/orderSchema";
 import { getUsers } from "@/features/users/services/userServices";
 import { getDishes } from "@/features/dishes/services/dishServices";
+import { getDishCategories } from "@/services/selectService";
 import { normalizeCategoryLabel } from "@/features/dishes/utils/dishImages";
+import {
+  parseOrderObservations,
+  buildOrderObservations,
+  parseDishItemsWithPrices,
+} from "../utils/orderMetadata";
+import OrderPaymentModal from "./OrderPaymentModal";
 import {
   showSuccessAlert,
   showCancelAlert,
   showUserErrorAlert,
   showConfirmDeleteAlert,
 } from "@/shared/services/alertService";
-
-const EXTRA_CATEGORIES = [
-  "Todas",
-  "Entradas",
-  "Platos Fuertes",
-  "Ensaladas",
-  "Postres",
-  "Bebidas",
-];
 
 function countDishesInString(rawDishStr = "") {
   const map = new Map();
@@ -51,10 +52,31 @@ export default function EditOrderContent({
   onSubmit,
 }) {
   const navigate = useNavigate();
-  const [formData, setFormData] = useState(initialFormData);
+
+  // Extraer metadatos estructurados [En Sala | Mesa A6 | Total: $X | Pago: Y] para no mostrarlos crudos en Observaciones
+  const initialMeta = useMemo(
+    () => parseOrderObservations(initialFormData?.observations || ""),
+    [initialFormData?.observations]
+  );
+
+  const [formData, setFormData] = useState(() => ({
+    ...initialFormData,
+    observations: initialMeta.cleanNotes,
+  }));
+  const [serviceType, setServiceType] = useState(
+    initialMeta.serviceType || "En Sala"
+  );
+  const [paymentInfo, setPaymentInfo] = useState({
+    paymentMethod: initialMeta.paymentMethod || "",
+    paidAmount: initialMeta.paidAmount,
+    changeAmount: initialMeta.changeAmount,
+  });
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
+  const [categoryOptions, setCategoryOptions] = useState(["Todas"]);
   const [waiterOptions, setWaiterOptions] = useState([]);
   const [menuDishes, setMenuDishes] = useState([]);
   const [extraCategory, setExtraCategory] = useState("Todas");
@@ -68,23 +90,33 @@ export default function EditOrderContent({
     let mounted = true;
     async function loadOptions() {
       try {
-        const [usersList, dishesList] = await Promise.all([
+        const [usersList, dishesList, dishCategoriesList] = await Promise.all([
           getUsers().catch(() => []),
           getDishes().catch(() => []),
+          getDishCategories().catch(() => []),
         ]);
         if (!mounted) return;
+
+        if (Array.isArray(dishCategoriesList) && dishCategoriesList.length > 0) {
+          setCategoryOptions([
+            "Todas",
+            ...dishCategoriesList.map((c) => c.label),
+          ]);
+        }
 
         const waiters = (Array.isArray(usersList) ? usersList : [])
           .filter(
             (u) =>
               Boolean(u.isActive ?? u.is_active ?? true) &&
-              String(u.userRole || "").trim().toLowerCase() === "mesero"
+              ["mesero", "administrador", "cajero"].includes(
+                String(u.userRole || u.userType || "").trim().toLowerCase()
+              )
           )
           .map((u) => {
             const name = String(u.userName || "").trim();
             return {
               value: name,
-              label: `${name} (Mesero)`,
+              label: `${name} (${u.userRole || u.userType || "Mesero"})`,
             };
           });
 
@@ -113,11 +145,17 @@ export default function EditOrderContent({
     };
   }, []);
 
-  // Lista desglosada de platillos actuales en la comanda
-  const dishItems = String(formData?.dishId || "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
+  // Lista desglosada de platillos con cálculo EN VIVO de precio por ítem y total general
+  const { items: parsedDishItems, totalAmount: liveTotalAmount } = useMemo(
+    () => parseDishItemsWithPrices(formData?.dishId || "", menuDishes),
+    [formData?.dishId, menuDishes]
+  );
+
+  const dishItems = parsedDishItems.map((i) => i.raw);
+
+  const effectiveTotal =
+    liveTotalAmount > 0 ? liveTotalAmount : initialMeta.totalFromMeta || 0;
+  const taxIncluded = Math.round(effectiveTotal * 0.08);
 
   const recalculateQuantity = (itemsArray) => {
     return itemsArray.reduce((acc, itemStr) => {
@@ -196,25 +234,23 @@ export default function EditOrderContent({
     }));
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    if (dishItems.length === 0) {
-      setErrors((prev) => ({
-        ...prev,
-        dishId: "La orden debe tener al menos un platillo en la lista",
-      }));
-      await showUserErrorAlert({
-        title: "Comanda sin platillos",
-        text: "Agrega al menos un platillo a la orden antes de guardar.",
-      });
-      return;
-    }
+  const persistOrder = async (overridePayment = null, { skipNavigate = false } = {}) => {
+    const activePayment = overridePayment || paymentInfo;
+    const composedObservations = buildOrderObservations({
+      serviceType,
+      tableLabel: initialMeta.tableLabel || String(formData?.tableNumber || ""),
+      totalAmount: effectiveTotal > 0 ? effectiveTotal : null,
+      paymentMethod: activePayment.paymentMethod || "",
+      paidAmount: activePayment.paidAmount ?? null,
+      changeAmount: activePayment.changeAmount ?? null,
+      cleanNotes: formData?.observations || "",
+    });
 
     const dataToValidate = {
       ...formData,
       dishId: dishItems.join(", "),
       quantity: recalculateQuantity(dishItems),
+      observations: composedObservations,
     };
 
     const result = orderSchema.safeParse(dataToValidate);
@@ -231,7 +267,7 @@ export default function EditOrderContent({
         title: "Campos inválidos",
         text: "Por favor revisa los datos de la orden antes de guardar.",
       });
-      return;
+      throw new Error("Campos inválidos");
     }
 
     setErrors({});
@@ -242,22 +278,49 @@ export default function EditOrderContent({
         await onSubmit(dataToValidate);
       }
 
-      await showSuccessAlert({
-        title: "Orden actualizada",
-        text: "Los cambios de la orden se guardaron correctamente.",
-        timer: 2000,
-      });
+      if (!skipNavigate) {
+        await showSuccessAlert({
+          title: "Orden actualizada",
+          text: "Los cambios de la orden se guardaron correctamente.",
+          timer: 2000,
+        });
 
-      navigate("/dashboard/orderList");
+        navigate("/dashboard/orderList");
+      }
     } catch (error) {
       console.error("Error al actualizar la orden:", error);
       await showUserErrorAlert({
         title: "Error al actualizar",
         text: error.message || "No se pudieron guardar los cambios en el servidor.",
       });
+      throw error;
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    if (dishItems.length === 0) {
+      setErrors((prev) => ({
+        ...prev,
+        dishId: "La orden debe tener al menos un platillo en la lista",
+      }));
+      await showUserErrorAlert({
+        title: "Comanda sin platillos",
+        text: "Agrega al menos un platillo a la orden antes de guardar.",
+      });
+      return;
+    }
+
+    // Si el usuario selecciona "Pagada" y aún no se ha registrado método de pago, abrir Modal de Cobro POS
+    if (formData?.estado === "Pagada" && !paymentInfo.paymentMethod) {
+      setIsPaymentModalOpen(true);
+      return;
+    }
+
+    await persistOrder();
   };
 
   const handleCancel = async () => {
@@ -294,6 +357,13 @@ export default function EditOrderContent({
     label: `${d.name} ($${d.price.toLocaleString("es-CO")} · Stock: ${d.stock})`,
   }));
 
+  const ServiceIcon =
+    serviceType === "Para Llevar"
+      ? ShoppingBag
+      : serviceType === "Domicilio"
+      ? Bike
+      : Utensils;
+
   return (
     <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-20 md:pt-28 pb-10 flex flex-col gap-4">
       <div className="flex justify-start">
@@ -312,22 +382,36 @@ export default function EditOrderContent({
       {/* Formulario 3 Columnas usando exclusivamente componentes de @/shared */}
       <form onSubmit={handleSubmit}>
         <div className="bg-[var(--color-background-inverse)] text-[var(--color-text-inverse)] rounded-3xl p-6 sm:p-10 w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 items-start border border-[var(--color-brand)]/60 shadow-2xl">
-          {/* Encabezado */}
-          <div className="col-span-1 md:col-span-2 lg:col-span-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[var(--color-border)] pb-4">
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold font-[var(--font-heading)] text-[var(--color-text-inverse)]">
-                Editar Orden #{formData?.id}
-              </h1>
+          {/* Encabezado con Badge destacado de Modalidad (En Sala / Para Llevar / Domicilio) al lado del # de Orden */}
+          <div className="col-span-1 md:col-span-2 lg:col-span-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--color-border)] pb-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-xl sm:text-2xl font-bold font-[var(--font-heading)] text-[var(--color-text-inverse)]">
+                  Editar Orden #{formData?.id}
+                </h1>
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-small font-bold bg-[var(--color-brand)] text-[var(--color-text-primary)] shadow-sm">
+                  <ServiceIcon className="w-4 h-4" />
+                  {serviceType}
+                </span>
+              </div>
               <p className="text-small text-[var(--color-text-muted)]">
-                Ajusta la mesa, el mesero o modifica los platillos de la comanda abierta
+                Ajusta la mesa, la modalidad, el mesero o modifica los platillos de la comanda abierta
               </p>
             </div>
-            <span className="px-4 py-1.5 rounded-full text-small font-[var(--font-heading)] bg-[var(--color-brand)]/15 text-[var(--color-brand)] border border-[var(--color-brand)]/40 self-start sm:self-auto">
-              Estado: {formData?.estado || "Pendiente"}
-            </span>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              {paymentInfo.paymentMethod && (
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-small font-semibold bg-[var(--color-success)]/15 text-[var(--color-success)] border border-[var(--color-success)]/40">
+                  <CreditCard className="w-3.5 h-3.5" />
+                  Pago: {paymentInfo.paymentMethod}
+                </span>
+              )}
+              <span className="px-4 py-1.5 rounded-full text-small font-[var(--font-heading)] bg-[var(--color-brand)]/15 text-[var(--color-brand)] border border-[var(--color-brand)]/40">
+                Estado: {formData?.estado || "Pendiente"}
+              </span>
+            </div>
           </div>
 
-          {/* Columna 1: Datos de Mesa y Mesero */}
+          {/* Columna 1: Datos de Mesa, Modalidad, Mesero y Estado */}
           <div className="flex flex-col gap-5 bg-[var(--color-surface-dark)]/50 p-6 rounded-2xl border border-[var(--color-border)]/60">
             <Input
               label="Número de mesa"
@@ -337,6 +421,15 @@ export default function EditOrderContent({
               onChange={handleChange}
               placeholder="Ej. 5"
               error={errors.tableNumber}
+            />
+
+            <Select
+              label="Modalidad del servicio"
+              name="serviceType"
+              value={serviceType}
+              hidePlaceholder={true}
+              onChange={(e) => setServiceType(e.target.value)}
+              options={TIPOS_SERVICIO}
             />
 
             <Select
@@ -367,7 +460,7 @@ export default function EditOrderContent({
             />
           </div>
 
-          {/* Columna 2: Agregar Platillo Adicional + Observaciones */}
+          {/* Columna 2: Agregar Platillo Adicional + Observaciones Limpias de Cocina */}
           <div className="flex flex-col gap-5 bg-[var(--color-surface-dark)]/50 p-6 rounded-2xl border border-[var(--color-border)]/60">
             <div className="p-4 rounded-xl bg-[var(--color-background-inverse)] border border-[var(--color-border)]/70 space-y-4">
               <p className="text-medium font-semibold text-[var(--color-brand)] flex items-center gap-1.5">
@@ -384,7 +477,7 @@ export default function EditOrderContent({
                   setExtraCategory(e.target.value);
                   setExtraDishName("");
                 }}
-                options={EXTRA_CATEGORIES.map((c) => ({ value: c, label: c }))}
+                options={categoryOptions.map((c) => ({ value: c, label: c }))}
               />
 
               <Select
@@ -422,17 +515,17 @@ export default function EditOrderContent({
             </div>
 
             <Input
-              label="Observaciones de cocina / servicio"
+              label="Observaciones de cocina"
               type="text"
               name="observations"
               value={formData?.observations || ""}
               onChange={handleChange}
-              placeholder="Ej: Sin sal, salsa por separado..."
+              placeholder="Ej: Sin cebolla, término 3/4, salsa aparte..."
               error={errors.observations}
             />
           </div>
 
-          {/* Columna 3: Lista Vertical Expansible de Platillos con Basurita + Botones */}
+          {/* Columna 3: Lista de Platillos + Precio Total en Vivo + Botones */}
           <div className="flex flex-col items-center justify-between gap-5 bg-[var(--color-surface-dark)]/50 p-6 rounded-2xl border border-[var(--color-border)]/60 w-full h-full">
             <div className="w-full flex flex-col p-4 rounded-xl bg-[var(--color-background-inverse)] border border-[var(--color-border)]/60 space-y-3">
               <div className="flex items-center justify-between border-b border-[var(--color-border)]/50 pb-2.5">
@@ -442,31 +535,38 @@ export default function EditOrderContent({
                   </div>
                   <div>
                     <p className="text-body font-bold leading-tight">
-                      Mesa #{formData?.tableNumber || "S/N"}
+                      Mesa {initialMeta.tableLabel || `#${formData?.tableNumber || "S/N"}`}
                     </p>
                     <p className="text-caption text-[var(--color-text-muted)]">
-                      {dishItems.length} ítem(s) en la comanda
+                      {parsedDishItems.length} ítem(s) en la comanda
                     </p>
                   </div>
                 </div>
               </div>
 
-              {/* Lista vertical que crece hacia abajo con botón de eliminar por plato */}
-              {dishItems.length > 0 ? (
+              {/* Lista vertical con precio individual por platillo y botón de quitar */}
+              {parsedDishItems.length > 0 ? (
                 <div className="flex flex-col gap-2 w-full">
-                  {dishItems.map((item, idx) => (
+                  {parsedDishItems.map((item, idx) => (
                     <div
-                      key={`${item}-${idx}`}
+                      key={item.key}
                       className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--color-surface-dark)] border border-[var(--color-border)]/60"
                     >
-                      <span className="text-small text-[var(--color-text-inverse)] break-words text-left flex-1">
-                        {item}
-                      </span>
+                      <div className="min-w-0 flex-1 text-left">
+                        <p className="text-small text-[var(--color-text-inverse)] break-words leading-snug">
+                          {item.raw}
+                        </p>
+                        {item.lineTotal > 0 && (
+                          <p className="text-caption text-[var(--color-brand)] font-semibold">
+                            ${item.lineTotal.toLocaleString("es-CO")}
+                          </p>
+                        )}
+                      </div>
 
                       <IconButton
                         variant="danger"
                         size="sm"
-                        ariaLabel={`Quitar ${item} de la orden`}
+                        ariaLabel={`Quitar ${item.raw} de la orden`}
                         onClick={() => handleRemoveDishItem(idx)}
                       >
                         <Trash2 className="w-4 h-4" />
@@ -479,6 +579,28 @@ export default function EditOrderContent({
                   {errors.dishId || "No hay platillos en la orden. Anexa al menos uno."}
                 </p>
               )}
+
+              {/* Resumen de Total en Vivo que se recalcula al agregar o quitar platos */}
+              <div className="pt-3 mt-1 border-t border-dashed border-[var(--color-border)] space-y-1.5">
+                <div className="flex items-center justify-between text-caption text-[var(--color-text-muted)]">
+                  <span>Subtotal base</span>
+                  <span>
+                    ${Math.max(0, effectiveTotal - taxIncluded).toLocaleString("es-CO")}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-caption text-[var(--color-text-muted)]">
+                  <span>Impoconsumo (8% incl.)</span>
+                  <span>${taxIncluded.toLocaleString("es-CO")}</span>
+                </div>
+                <div className="flex items-baseline justify-between pt-1.5 border-t border-[var(--color-border)]/50">
+                  <span className="text-small font-bold text-[var(--color-text-inverse)]">
+                    Total actualizado
+                  </span>
+                  <span className="text-xl font-extrabold font-[var(--font-heading)] text-[var(--color-brand)]">
+                    ${effectiveTotal.toLocaleString("es-CO")}
+                  </span>
+                </div>
+              </div>
             </div>
 
             <div className="w-full pt-1">
@@ -508,12 +630,42 @@ export default function EditOrderContent({
                 className="w-full"
               >
                 <Save className="w-4 h-4" />
-                {loading ? "Guardando..." : "Aplicar Cambios"}
+                {loading
+                  ? "Guardando..."
+                  : formData?.estado === "Pagada" && !paymentInfo.paymentMethod
+                  ? "Cobrar y Cerrar Orden"
+                  : "Aplicar Cambios"}
               </Button>
             </div>
           </div>
         </div>
       </form>
+
+      {/* Modal de Cobro POS + Recibo imprimible si el usuario marca "Pagada" desde Editar Orden */}
+      <OrderPaymentModal
+        isOpen={isPaymentModalOpen}
+        order={{
+          ...formData,
+          detalles: dishItems.join(", "),
+          observations: buildOrderObservations({
+            serviceType,
+            tableLabel: initialMeta.tableLabel || String(formData?.tableNumber || ""),
+            totalAmount: effectiveTotal,
+            cleanNotes: formData?.observations || "",
+          }),
+        }}
+        liveTotalOverride={effectiveTotal}
+        onClose={() => setIsPaymentModalOpen(false)}
+        onConfirmPayment={async (paymentData) => {
+          setPaymentInfo(paymentData);
+          await persistOrder(paymentData, { skipNavigate: true });
+        }}
+        onReceiptDone={() => {
+          setIsPaymentModalOpen(false);
+          navigate("/dashboard/orderList");
+        }}
+        receiptCloseLabel="Listo / Volver al listado"
+      />
     </div>
   );
 }

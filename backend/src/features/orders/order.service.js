@@ -48,9 +48,11 @@ function parseOrderItems(rawDishStr = "", fallbackQty = 1) {
 }
 
 function isOrderCancelled(statusText, isActive) {
+    const normalized = String(statusText || "").trim().toLowerCase();
     return (
         isActive === false ||
-        String(statusText || "").trim().toLowerCase() === "cancelado"
+        normalized === "cancelado" ||
+        normalized === "cancelada"
     );
 }
 
@@ -245,11 +247,12 @@ export const orderService = {
 
             const tableNum = Number(data.tableNumber);
 
-            // 🔒 VALIDACIÓN DE MESA OCUPADA: La mesa debe estar Pagada o Cancelada para recibir otra orden
+            // 🔒 VALIDACIÓN DE MESA OCUPADA (solo órdenes activas del día actual)
             const tableCheck = await client.query(
                 `SELECT id, order_status FROM public.orders
                  WHERE table_number = $1
                    AND is_active = TRUE
+                   AND created_at::date = CURRENT_DATE
                    AND LOWER(TRIM(order_status)) NOT IN ('pagada', 'cancelado', 'cancelada')
                  LIMIT 1`,
                 [tableNum]

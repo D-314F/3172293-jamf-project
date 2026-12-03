@@ -140,8 +140,10 @@ export default function OrderForm() {
         setFloors(activeFloors);
         setRestaurantTables(activeTables);
 
-        // 1. Filtrar mesas ocupadas (activas y que no estén Pagadas ni Canceladas)
+        // 1. Filtrar mesas ocupadas (solo órdenes activas del día de hoy que no estén Pagadas ni Canceladas)
         if (Array.isArray(ordersList)) {
+          const now = new Date();
+          const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
           const occMap = {};
           const occupied = [];
 
@@ -150,8 +152,19 @@ export default function OrderForm() {
               .trim()
               .toLowerCase();
             const isActive = ord.isActive ?? ord.is_active ?? true;
+
+            let isOrderFromToday = true;
+            if (ord.fecha || ord.created_at) {
+              const d = new Date(ord.fecha || ord.created_at);
+              if (!Number.isNaN(d.getTime())) {
+                const ordKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                isOrderFromToday = ordKey === todayKey;
+              }
+            }
+
             if (
               isActive &&
+              isOrderFromToday &&
               status !== "pagada" &&
               status !== "cancelado" &&
               status !== "cancelada"
@@ -170,12 +183,14 @@ export default function OrderForm() {
           setOccupiedTables(occupied);
           setOccupiedTablesMap(occMap);
 
-          // Si la mesa actual (1) está ocupada, preseleccionar la primera mesa libre
+          // Preseleccionar la primera mesa libre y existente en el mapa activo
           const firstFree = activeTables.find(
             (t) => !occupied.includes(Number(t.tableNumber))
           );
           if (firstFree) {
             setSelectedTable(Number(firstFree.tableNumber));
+          } else if (activeTables[0]) {
+            setSelectedTable(Number(activeTables[0].tableNumber));
           }
         }
 
@@ -654,9 +669,9 @@ export default function OrderForm() {
             <div
               className={`grid grid-cols-2 ${
                 tabletCols === 4
-                  ? "sm:grid-cols-3 md:grid-cols-4"
-                  : "sm:grid-cols-3 md:grid-cols-3"
-              } gap-2.5 max-h-[680px] overflow-y-auto pr-1`}
+                  ? "sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-4"
+                  : "sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-3"
+              } gap-2 sm:gap-2.5 max-h-[680px] overflow-y-auto pr-1`}
             >
               {filteredDishes.map((dish) => {
                 const qtyInCart = getCartQty(dish.name);

@@ -71,9 +71,17 @@ export default function OrderListPage() {
 
   useEffect(() => {
     const handleStatusUpdated = (event) => {
-      const { id, estado } = event.detail;
+      const { id, estado, observations } = event.detail;
       setOrders((prev) =>
-        prev.map((o) => (o.id === id ? { ...o, estado } : o))
+        prev.map((o) =>
+          o.id === id
+            ? {
+                ...o,
+                estado,
+                ...(observations !== undefined ? { observations } : {}),
+              }
+            : o
+        )
       );
     };
 
@@ -86,28 +94,45 @@ export default function OrderListPage() {
     };
   }, []);
 
-  // Filtra por fecha seleccionada. Si selectedDate está vacío, muestra todas.
+  // Filtra por fecha seleccionada y ordena siempre de la más reciente a la más antigua
   const filteredOrders = useMemo(() => {
-    if (!selectedDate) return orders;
-    return orders.filter((o) => {
-      if (!o.fecha) return false;
-      const orderDate = new Date(o.fecha);
-      const yyyy = orderDate.getFullYear();
-      const mm = String(orderDate.getMonth() + 1).padStart(2, "0");
-      const dd = String(orderDate.getDate()).padStart(2, "0");
-      return `${yyyy}-${mm}-${dd}` === selectedDate;
+    const base = !selectedDate
+      ? orders
+      : orders.filter((o) => {
+          if (!o.fecha) return false;
+          const orderDate = new Date(o.fecha);
+          const yyyy = orderDate.getFullYear();
+          const mm = String(orderDate.getMonth() + 1).padStart(2, "0");
+          const dd = String(orderDate.getDate()).padStart(2, "0");
+          return `${yyyy}-${mm}-${dd}` === selectedDate;
+        });
+
+    return [...base].sort((a, b) => {
+      const timeA = a.fecha ? new Date(a.fecha).getTime() : 0;
+      const timeB = b.fecha ? new Date(b.fecha).getTime() : 0;
+      if (timeB !== timeA) return timeB - timeA;
+      return Number(b.id) - Number(a.id);
     });
   }, [orders, selectedDate]);
 
   const isToday = selectedDate === getTodayLocal();
 
-  // Tickets inferiores usan filteredOrders
-  const completedOrders = filteredOrders.filter((o) =>
-    ["entregada", "pagada"].includes((o.estado || "").toLowerCase())
+  // Tickets inferiores: prioriza las comandas activas más recientes (Pendiente / En preparación / Listo / Entregada)
+  const activeOrders = useMemo(
+    () =>
+      filteredOrders.filter((o) => {
+        const status = (o.estado || "").trim().toLowerCase();
+        return !["cancelada", "cancelado", "pagada"].includes(status);
+      }),
+    [filteredOrders]
   );
-  const ticketOrders = (
-    completedOrders.length > 0 ? completedOrders : filteredOrders
-  ).slice(0, 4);
+
+  const ticketOrders = useMemo(() => {
+    if (activeOrders.length >= 4) return activeOrders.slice(0, 4);
+    const activeIds = new Set(activeOrders.map((o) => o.id));
+    const recentRest = filteredOrders.filter((o) => !activeIds.has(o.id));
+    return [...activeOrders, ...recentRest].slice(0, 4);
+  }, [activeOrders, filteredOrders]);
 
   return (
     <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-10 space-y-8">
@@ -226,9 +251,9 @@ export default function OrderListPage() {
           <div className="flex items-center justify-between">
             <h2 className="text-title font-[var(--font-heading)] text-[var(--color-text-inverse)] flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-[var(--color-brand)]" />
-              {completedOrders.length > 0
-                ? "Órdenes Completadas Recientes"
-                : "Seguimiento Rápido de Comandas"}
+              {activeOrders.length > 0
+                ? "Seguimiento Rápido de Comandas Activas"
+                : "Comandas Recientes"}
             </h2>
             <span className="text-small text-[var(--color-text-muted)]">
               Mostrando {ticketOrders.length} comandas

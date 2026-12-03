@@ -63,8 +63,48 @@ export async function createRestaurantFloor(floorData) {
     return response.json();
 }
 
-// Guardar distribución y posiciones de mesas (PUT /api/tables/layout)
-export async function saveTablesLayout(tables) {
+// Actualizar forma o nombre de un piso (PUT /api/tables/floors/:id)
+export async function updateRestaurantFloor(floorId, floorData) {
+    const token = sessionStorage.getItem("token");
+
+    const response = await fetch(`${TABLES_URL}/floors/${floorId}`, {
+        method: "PUT",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(floorData),
+    });
+
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || "Error al actualizar el piso");
+    }
+
+    return response.json();
+}
+
+// Eliminar un piso creado por error (DELETE /api/tables/floors/:id)
+export async function deleteRestaurantFloor(floorId) {
+    const token = sessionStorage.getItem("token");
+
+    const response = await fetch(`${TABLES_URL}/floors/${floorId}`, {
+        method: "DELETE",
+        headers: {
+            Authorization: `Bearer ${token}`,
+        },
+    });
+
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || "Error al eliminar el piso");
+    }
+
+    return response.json();
+}
+
+// Guardar distribución de mesas y forma de pisos (PUT /api/tables/layout)
+export async function saveTablesLayout(tables, floors = []) {
     const token = sessionStorage.getItem("token");
 
     const response = await fetch(`${TABLES_URL}/layout`, {
@@ -73,7 +113,7 @@ export async function saveTablesLayout(tables) {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ tables }),
+        body: JSON.stringify({ tables, floors }),
     });
 
     if (!response.ok) {

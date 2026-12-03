@@ -1,4 +1,5 @@
 // src/shared/components/Modal.jsx
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { IconButton } from "./IconButton";
 
@@ -11,14 +12,14 @@ export default function Modal({
 }) {
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-[var(--color-background-inverse)]/70 p-4 duration-200">
+  const modalNode = (
+    <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-[var(--color-background-inverse)]/75 p-3 sm:p-4 duration-200 whitespace-normal">
       <div
-        className={`w-full max-w-md rounded-3xl bg-[var(--color-background-inverse)] border border-[var(--color-brand)] p-5 sm:p-7 shadow-2xl text-[var(--color-text-inverse)] space-y-4 max-h-[90vh] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--color-gray-700)_transparent] ${className}`}
+        className={`w-full max-w-md rounded-3xl bg-[var(--color-background-inverse)] border border-[var(--color-brand)] p-4 sm:p-6 shadow-2xl text-[var(--color-text-inverse)] space-y-4 max-h-[92vh] overflow-y-auto overflow-x-hidden whitespace-normal [scrollbar-width:thin] [scrollbar-color:var(--color-gray-700)_transparent] ${className}`}
       >
         {(title || onClose) && (
-          <div className="flex items-center justify-between border-[var(--color-brand)]/30">
-            <h2 className="text-lg sm:text-xl font-bold font-[var(--font-heading)] text-[var(--color-text-inverse)]">
+          <div className="flex items-center justify-between gap-3 border-[var(--color-brand)]/30">
+            <h2 className="text-lg sm:text-xl font-bold font-[var(--font-heading)] text-[var(--color-text-inverse)] break-words">
               {title}
             </h2>
             {onClose && (
@@ -34,8 +35,14 @@ export default function Modal({
           </div>
         )}
 
-        <div className="space-y-4">{children}</div>
+        <div className="space-y-4 whitespace-normal">{children}</div>
       </div>
     </div>
   );
+
+  if (typeof document !== "undefined") {
+    return createPortal(modalNode, document.body);
+  }
+
+  return modalNode;
 }

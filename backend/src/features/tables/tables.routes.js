@@ -12,7 +12,13 @@ router.post("/", tablesController.createTable);
 // POST /api/tables/floors -> Crear nuevo piso (ej. Segundo Piso)
 router.post("/floors", tablesController.createFloor);
 
-// PUT /api/tables/layout -> Guardar posiciones (pos_x, pos_y) y datos de las mesas
+// PUT /api/tables/floors/:id -> Actualizar forma (layoutMode) o nombre de un piso
+router.put("/floors/:id", tablesController.updateFloor);
+
+// DELETE /api/tables/floors/:id -> Eliminar un piso (ej. si creó Piso 3 por error)
+router.delete("/floors/:id", tablesController.deleteFloor);
+
+// PUT /api/tables/layout -> Guardar posiciones (pos_x, pos_y), pisos y datos de las mesas
 router.put("/layout", tablesController.updateLayout);
 
 // DELETE /api/tables/:id -> Desactivar/eliminar una mesa

@@ -15,6 +15,7 @@ export default function Card({
   imageHeightClass = "h-44",
   compact = false,
   className = "",
+  onClick,
   children,
 }) {
   const resolvedTitle = title ?? product?.title ?? "Sin título";
@@ -29,12 +30,14 @@ export default function Card({
 
   return (
     <article
+      onClick={onClick}
       className={`
         group w-full h-full
         ${containerSurface}
         border rounded-2xl overflow-hidden shadow-lg
         text-[var(--color-text-inverse)]
         transition-all duration-200 flex flex-col justify-between
+        ${onClick ? "cursor-pointer" : ""}
         ${
           highlighted
             ? "border-[var(--color-brand)] ring-1 ring-[var(--color-brand)]/50"
