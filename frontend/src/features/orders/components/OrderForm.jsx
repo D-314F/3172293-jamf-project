@@ -74,6 +74,7 @@ export default function OrderForm() {
   // Estado del Terminal POS del Mesero
   const [selectedTable, setSelectedTable] = useState(1);
   const [showTablePicker, setShowTablePicker] = useState(true);
+  const [canEditTables, setCanEditTables] = useState(false);
   const [serviceType, setServiceType] = useState("En Sala");
   const [waiterId, setWaiterId] = useState("");
   const [generalNotes, setGeneralNotes] = useState("");
@@ -199,6 +200,13 @@ export default function OrderForm() {
         const loggedUserRole = String(
           profileData?.userType || profileData?.userRole || "Sesión actual"
         ).trim();
+        const profileGroups = Array.isArray(profileData?.groups)
+          ? profileData.groups.map((g) => String(g).trim().toLowerCase())
+          : [];
+        const isAdminUser =
+          loggedUserRole.toLowerCase() === "administrador" ||
+          profileGroups.includes("administrador");
+        setCanEditTables(isAdminUser);
 
         let finalWaiters = [];
 
@@ -563,7 +571,9 @@ export default function OrderForm() {
               1. Mapa del Salón — Selecciona la Mesa ({selectedTableLabel})
             </span>
             <span className="text-caption text-[var(--color-text-muted)]">
-              Toca una mesa libre para asignarla o usa el lápiz para editar el plano
+              {canEditTables
+                ? "Toca una mesa libre para asignarla o usa el lápiz para editar el plano"
+                : "Toca una mesa libre para asignarla a la comanda"}
             </span>
           </div>
 
@@ -572,6 +582,7 @@ export default function OrderForm() {
             tables={restaurantTables}
             selectedTableNumber={selectedTable}
             occupiedTables={occupiedTablesMap}
+            canEditLayout={canEditTables}
             onSelectTable={(tbl, occInfo) => {
               if (occInfo) {
                 showUserErrorAlert({
