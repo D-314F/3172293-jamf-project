@@ -207,6 +207,7 @@ export default function TableFloorMap({
   tables = [],
   selectedTableNumber,
   occupiedTables = {},
+  canEditLayout = false,
   onSelectTable,
   onFloorsAndTablesChange,
 }) {
@@ -688,8 +689,10 @@ export default function TableFloorMap({
                   </span>
                 </button>
 
-                {/* Botón para eliminar el piso si hay más de 1 piso (disponible en modo edición o si el piso está vacío) */}
-                {sourceFloors.length > 1 && (isEditMode || countInFloor === 0) && (
+                {/* Botón para eliminar el piso solo si tiene permisos de administrador y hay más de 1 piso */}
+                {canEditLayout &&
+                  sourceFloors.length > 1 &&
+                  (isEditMode || countInFloor === 0) && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1071,34 +1074,34 @@ export default function TableFloorMap({
           </div>
         </div>
 
-        {/* Columna Lateral de Acciones Táctiles (48x48px MD3 usando IconButton de @/shared con children):
-            1. Arriba: Botón Lápiz para Editar Mesas (con confirm)
-            2. Abajo del lápiz: Botón '+' para Agregar Segundo Piso / Nuevo Nivel */}
-        <div className="flex flex-col items-center justify-start gap-2">
-          <IconButton
-            ariaLabel="Editar distribución de mesas"
-            title="Editar distribución de mesas y forma del piso"
-            variant={isEditMode ? "primary" : "default"}
-            isActive={isEditMode}
-            onClick={handleToggleEditClick}
-            className={`!rounded-xl border ${
-              isEditMode
-                ? "bg-[var(--color-brand)] text-[var(--color-text-primary)] border-[var(--color-brand)]"
-                : "bg-[var(--color-surface-darker)] !text-[var(--color-brand)] border-[var(--color-brand)]/50 hover:bg-[var(--color-brand)]/15"
-            }`}
-          >
-            <Pencil />
-          </IconButton>
+        {/* Columna Lateral de Acciones Táctiles (48x48px MD3): SOLO visible para Administrador */}
+        {canEditLayout && (
+          <div className="flex flex-col items-center justify-start gap-2">
+            <IconButton
+              ariaLabel="Editar distribución de mesas"
+              title="Editar distribución de mesas y forma del piso"
+              variant={isEditMode ? "primary" : "default"}
+              isActive={isEditMode}
+              onClick={handleToggleEditClick}
+              className={`!rounded-xl border ${
+                isEditMode
+                  ? "bg-[var(--color-brand)] text-[var(--color-text-primary)] border-[var(--color-brand)]"
+                  : "bg-[var(--color-surface-darker)] !text-[var(--color-brand)] border-[var(--color-brand)]/50 hover:bg-[var(--color-brand)]/15"
+              }`}
+            >
+              <Pencil />
+            </IconButton>
 
-          <IconButton
-            ariaLabel="Agregar nuevo piso al restaurante"
-            title="Agregar segundo piso / nuevo nivel"
-            onClick={handleOpenAddFloor}
-            className="!rounded-xl bg-[var(--color-surface-darker)] !text-[var(--color-text-inverse)] border border-[var(--color-border)] hover:border-[var(--color-brand)]/60 hover:!text-[var(--color-brand)]"
-          >
-            <Plus />
-          </IconButton>
-        </div>
+            <IconButton
+              ariaLabel="Agregar nuevo piso al restaurante"
+              title="Agregar segundo piso / nuevo nivel"
+              onClick={handleOpenAddFloor}
+              className="!rounded-xl bg-[var(--color-surface-darker)] !text-[var(--color-text-inverse)] border border-[var(--color-border)] hover:border-[var(--color-brand)]/60 hover:!text-[var(--color-brand)]"
+            >
+              <Plus />
+            </IconButton>
+          </div>
+        )}
       </div>
     </div>
   );

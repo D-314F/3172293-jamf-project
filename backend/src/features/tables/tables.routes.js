@@ -1,27 +1,54 @@
 import { Router } from "express";
 import { tablesController } from "./tables.controller.js";
+import authenticateToken from "../../middlewares/auth.middleware.js";
+import { requireRole } from "../../middlewares/permission.middleware.js";
 
 const router = Router();
 
-// GET /api/tables -> Obtener todos los pisos y mesas activas
-router.get("/", tablesController.getAll);
+// GET /api/tables -> Ver pisos y mesas (cualquier empleado autenticado puede seleccionar mesa)
+router.get("/", authenticateToken, tablesController.getAll);
 
-// POST /api/tables -> Crear nueva mesa en un piso
-router.post("/", tablesController.createTable);
+// Acciones estructurales sobre pisos y mesas -> SOLO Administrador
+router.post(
+    "/",
+    authenticateToken,
+    requireRole("administrador"),
+    tablesController.createTable
+);
 
-// POST /api/tables/floors -> Crear nuevo piso (ej. Segundo Piso)
-router.post("/floors", tablesController.createFloor);
+router.post(
+    "/floors",
+    authenticateToken,
+    requireRole("administrador"),
+    tablesController.createFloor
+);
 
-// PUT /api/tables/floors/:id -> Actualizar forma (layoutMode) o nombre de un piso
-router.put("/floors/:id", tablesController.updateFloor);
+router.put(
+    "/floors/:id",
+    authenticateToken,
+    requireRole("administrador"),
+    tablesController.updateFloor
+);
 
-// DELETE /api/tables/floors/:id -> Eliminar un piso (ej. si creó Piso 3 por error)
-router.delete("/floors/:id", tablesController.deleteFloor);
+router.delete(
+    "/floors/:id",
+    authenticateToken,
+    requireRole("administrador"),
+    tablesController.deleteFloor
+);
 
-// PUT /api/tables/layout -> Guardar posiciones (pos_x, pos_y), pisos y datos de las mesas
-router.put("/layout", tablesController.updateLayout);
+router.put(
+    "/layout",
+    authenticateToken,
+    requireRole("administrador"),
+    tablesController.updateLayout
+);
 
-// DELETE /api/tables/:id -> Desactivar/eliminar una mesa
-router.delete("/:id", tablesController.deleteTable);
+router.delete(
+    "/:id",
+    authenticateToken,
+    requireRole("administrador"),
+    tablesController.deleteTable
+);
 
 export default router;
