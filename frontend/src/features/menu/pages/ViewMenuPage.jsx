@@ -9,6 +9,8 @@ import {
   PackageCheck,
   ChefHat,
   Info,
+  WifiOff,
+  RefreshCw,
 } from "lucide-react";
 import { Button, Card, Modal } from "@/shared";
 import { getDishes } from "@/features/dishes/services/dishServices";
@@ -32,39 +34,66 @@ export default function ViewMenuPage() {
   const navigate = useNavigate();
   const [dishes, setDishes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
   const [activeCategory, setActiveCategory] = useState("Todas");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDish, setSelectedDish] = useState(null);
   const [canCreateOrder, setCanCreateOrder] = useState(false);
 
+  const handleRetryLoad = () => {
+    setLoading(true);
+    setLoadError("");
+    setReloadTick((prev) => prev + 1);
+  };
+
   useEffect(() => {
     let isMounted = true;
 
-    const loadDishes = async () => {
+    const fetchMenu = async () => {
       try {
         const [data, createOrderPerm] = await Promise.all([
           getDishes(),
           hasPermission("create_orders").catch(() => false),
         ]);
-        if (isMounted) {
-          const activeDishes = (Array.isArray(data) ? data : []).filter(
-            (d) => d.isActive !== false && d.status !== "Deshabilitado"
-          );
-          setDishes(activeDishes);
-          setCanCreateOrder(Boolean(createOrderPerm));
-        }
+
+        if (!isMounted) return;
+
+        // Deduplicación defensiva por nombre normalizado y filtro de platillos activos
+        const seenNames = new Set();
+        const uniqueActiveDishes = (Array.isArray(data) ? data : []).filter(
+          (d) => {
+            if (d.isActive === false || d.status === "Deshabilitado") return false;
+            const key = String(d.dishName || d.nombre || d.id || "")
+              .trim()
+              .toLowerCase();
+            if (!key || seenNames.has(key)) return false;
+            seenNames.add(key);
+            return true;
+          }
+        );
+
+        setDishes(uniqueActiveDishes);
+        setCanCreateOrder(Boolean(createOrderPerm));
+        setLoadError("");
       } catch (err) {
+        if (!isMounted) return;
         console.error("Error al cargar el menú:", err);
+        setDishes([]);
+        setLoadError(
+          err.message ||
+            "No pudimos conectar con el servidor del menú. Verifica la conexión o intenta nuevamente."
+        );
       } finally {
         if (isMounted) setLoading(false);
       }
     };
 
-    loadDishes();
+    fetchMenu();
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [reloadTick]);
 
   const filteredItems = useMemo(() => {
     return dishes.filter((item) => {
@@ -199,6 +228,32 @@ export default function ViewMenuPage() {
         {loading ? (
           <div className="bg-[var(--color-background-inverse)] border border-[var(--color-brand)]/20 rounded-3xl p-12 text-center text-[var(--color-text-muted)]">
             Cargando carta gastronómica...
+          </div>
+        ) : loadError ? (
+          <div className="bg-[var(--color-background-inverse)] border border-[var(--color-brand-soft)]/40 rounded-3xl p-10 text-center space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-[var(--color-brand-soft)]/15 border border-[var(--color-brand-soft)]/40 flex items-center justify-center text-[var(--color-brand-soft)]">
+              <WifiOff className="w-7 h-7" />
+            </div>
+            <div className="space-y-1 max-w-md mx-auto">
+              <h2 className="text-lg font-bold font-[var(--font-heading)] text-[var(--color-text-inverse)]">
+                No se pudo cargar el menú en este momento
+              </h2>
+              <p className="text-medium text-[var(--color-text-muted)]">
+                {loadError}
+              </p>
+            </div>
+            <div className="flex justify-center pt-2">
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={handleRetryLoad}
+                className="!w-auto"
+              >
+                <RefreshCw className="w-4 h-4" />
+                Reintentar conexión
+              </Button>
+            </div>
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="bg-[var(--color-background-inverse)] border border-[var(--color-brand)]/20 rounded-3xl p-12 text-center text-[var(--color-text-muted)]">

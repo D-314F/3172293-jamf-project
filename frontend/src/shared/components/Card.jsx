@@ -1,4 +1,7 @@
 // src/shared/components/Card.jsx
+import { useState } from "react";
+import { UtensilsCrossed } from "lucide-react";
+
 export default function Card({
   product,
   title,
@@ -21,6 +24,8 @@ export default function Card({
   const resolvedTitle = title ?? product?.title ?? "Sin título";
   const resolvedDescription = description ?? product?.description ?? "";
   const resolvedImage = imageUrl ?? product?.imageUrl ?? product?.image ?? "";
+  const [failedSrc, setFailedSrc] = useState(null);
+  const showImage = Boolean(resolvedImage) && failedSrc !== resolvedImage;
   const resolvedPrice =
     formattedPrice ??
     `$${Number(price ?? product?.price ?? 0).toLocaleString("es-CO")}`;
@@ -51,12 +56,19 @@ export default function Card({
         <div
           className={`relative w-full ${imageHeightClass} overflow-hidden bg-[var(--color-surface-dark)] shrink-0`}
         >
-          {resolvedImage && (
+          {showImage ? (
             <img
               src={resolvedImage}
               alt={resolvedTitle}
+              loading="lazy"
+              onError={() => setFailedSrc(resolvedImage)}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[var(--color-surface-dark)] to-[var(--color-background-inverse)] text-[var(--color-text-muted)]">
+              <UtensilsCrossed className="w-7 h-7 text-[var(--color-brand)]/60" />
+              <span className="text-caption opacity-75">Sin vista previa</span>
+            </div>
           )}
 
           {categoryBadge && (

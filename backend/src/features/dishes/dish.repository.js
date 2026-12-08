@@ -26,6 +26,31 @@ export const dishRepository = {
         return result.rows[0];
     },
 
+    // 2.5. Buscar platillo por nombre normalizado (evita duplicados en BD)
+    async findByNormalizedName(dishName, excludeId = null) {
+        const cleanName = String(dishName || "").trim();
+        if (!cleanName) return null;
+
+        if (excludeId !== null && excludeId !== undefined) {
+            const result = await pool.query(
+                `SELECT id, dish_name FROM public.dishes
+                 WHERE LOWER(TRIM(dish_name)) = LOWER(TRIM($1))
+                   AND id <> $2
+                 LIMIT 1`,
+                [cleanName, Number(excludeId)]
+            );
+            return result.rows[0] || null;
+        }
+
+        const result = await pool.query(
+            `SELECT id, dish_name FROM public.dishes
+             WHERE LOWER(TRIM(dish_name)) = LOWER(TRIM($1))
+             LIMIT 1`,
+            [cleanName]
+        );
+        return result.rows[0] || null;
+    },
+
     // 3. Crear platillo en la BD
     async create(dishData) {
         const {
