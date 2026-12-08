@@ -2,24 +2,57 @@ import { API_URL } from "@/features/config";
 import { resolveUploadedImageUrl } from "@/shared";
 
 const DISHES_URL = `${API_URL}/dishes`;
+const REQUEST_TIMEOUT_MS = 12000;
 
-// Obtener todos los platillos (GET /api/dishes)
+async function parseErrorMessage(response, fallback) {
+  try {
+    const contentType = response.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      const data = await response.json();
+      return data?.error || data?.message || fallback;
+    }
+  } catch {
+    // Si el hosting devuelve HTML (ej. 502/503 o cuota expirada), evitamos SyntaxError
+  }
+  if (response.status >= 500) {
+    return "El servidor del restaurante no responde en este momento (error del servidor o cuota agotada).";
+  }
+  return fallback;
+}
+
+// Obtener todos los platillos (GET /api/dishes) con timeout controlado
 export async function getDishes() {
   const token = sessionStorage.getItem("token");
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-  const response = await fetch(DISHES_URL, {
-    method: "GET",
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
+  try {
+    const response = await fetch(DISHES_URL, {
+      method: "GET",
+      signal: controller.signal,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
 
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Error al obtener los platillos");
+    if (!response.ok) {
+      throw new Error(
+        await parseErrorMessage(response, "Error al obtener los platillos")
+      );
+    }
+
+    return await response.json();
+  } catch (err) {
+    if (err.name === "AbortError") {
+      throw new Error(
+        "El servidor tardó demasiado en responder. Verifica que el backend esté activo e intenta de nuevo.",
+        { cause: err }
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
   }
-
-  return response.json();
 }
 
 // Obtener platillo por ID (GET /api/dishes/:id)
@@ -34,7 +67,9 @@ export async function getDishById(id) {
   });
 
   if (!response.ok) {
-    throw new Error("Error al obtener los datos del platillo");
+    throw new Error(
+      await parseErrorMessage(response, "Error al obtener los datos del platillo")
+    );
   }
 
   return response.json();
@@ -65,8 +100,9 @@ export async function updateDish(id, dishData) {
   });
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Error al actualizar el platillo");
+    throw new Error(
+      await parseErrorMessage(response, "Error al actualizar el platillo")
+    );
   }
 
   return response.json();
@@ -97,8 +133,9 @@ export async function createDish(dishData) {
   });
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Error al crear el platillo");
+    throw new Error(
+      await parseErrorMessage(response, "Error al crear el platillo")
+    );
   }
 
   return response.json();

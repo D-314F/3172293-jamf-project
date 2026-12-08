@@ -139,6 +139,15 @@ export const dishService = {
         const dishName =
             data.dishName ?? data.nombre ?? data.dish_name ?? existing.dish_name;
 
+        const duplicate = await dishRepository.findByNormalizedName(dishName, id);
+        if (duplicate) {
+            const err = new Error(
+                `Ya existe otro platillo registrado con el nombre "${duplicate.dish_name}".`
+            );
+            err.statusCode = 409;
+            throw err;
+        }
+
         await validateInventoryStockForDish({
             dishName,
             inventoryId: rawInvId,
@@ -177,7 +186,20 @@ export const dishService = {
     },
 
     async createDish(data) {
-        const dishName = data.nombre || data.dishName;
+        const dishName = String(data.nombre || data.dishName || "").trim();
+        if (!dishName) {
+            throw createBadRequestError("El nombre del platillo es obligatorio.");
+        }
+
+        const duplicate = await dishRepository.findByNormalizedName(dishName);
+        if (duplicate) {
+            const err = new Error(
+                `Ya existe un platillo registrado con el nombre "${duplicate.dish_name}". Edita el existente en lugar de duplicarlo.`
+            );
+            err.statusCode = 409;
+            throw err;
+        }
+
         const inventoryId = data.inventoryId || data.inventory_id || null;
         const dishStock =
             data.dishStock !== undefined || data.stock !== undefined
