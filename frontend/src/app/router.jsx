@@ -10,10 +10,10 @@ import LoginForm from "@/features/auth/components/LoginForm";
 const UserListPage = lazy(() => import("@/features/users/pages/UserListPage"));
 const UserRegisterForm = lazy(() => import("@/features/users/components/UserRegisterForm"));
 const PublicRegisterForm = lazy(() => import("@/features/users/components/PublicRegisterForm"));
-const UserDetailPage = lazy(() => import("@/features/users/pages/UserDetailPage"));
+const UserDetailPage = lazy(() => import("@/features/users/pages/userDetailPage"));
 const UserEditPage = lazy(() => import("@/features/users/pages/UserEditPage"));
 
-const DishForm = lazy(() => import("@/features/dishes/components/DishForm"));
+const DishForm = lazy(() => import("@/features/dishes/components/dishForm"));
 const DishListPage = lazy(() => import("@/features/dishes/pages/DishListPage"));
 const DishViewPage = lazy(() => import("@/features/dishes/pages/DishViewPage"));
 const DishEditPage = lazy(() => import("@/features/dishes/pages/DishEditPage"));
