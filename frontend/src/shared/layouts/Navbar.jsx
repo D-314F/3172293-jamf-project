@@ -22,6 +22,7 @@ import {
   X,
   ChefHat,
   Wallet,
+  Store,
 } from "lucide-react";
 import {
   IconButton,
@@ -222,6 +223,15 @@ export default function Navbar() {
   const avatarUrl =
     rawAvatarUrl && failedAvatarUrl !== rawAvatarUrl ? rawAvatarUrl : null;
 
+  const isAdmin =
+    String(profile?.userType || profile?.userRole || "")
+      .trim()
+      .toLowerCase() === "administrador" ||
+    (Array.isArray(profile?.groups) &&
+      profile.groups.some(
+        (g) => String(g || "").trim().toLowerCase() === "administrador"
+      ));
+
   const adminModuleItems = [
     allowedModules.users && {
       label: "Usuarios",
@@ -271,6 +281,12 @@ export default function Navbar() {
       to: "/dashboard/permissions",
       icon: ShieldCheck,
     },
+    isAdmin && {
+      label: "Negocio",
+      fullLabel: "Configuración del Negocio",
+      to: "/dashboard/settings",
+      icon: Store,
+    },
   ].filter(Boolean);
 
   const isHomeActive = location.pathname === "/dashboard/home";
@@ -283,7 +299,8 @@ export default function Navbar() {
     location.pathname.startsWith("/dashboard/inventory") ||
     location.pathname.startsWith("/dashboard/permissions") ||
     location.pathname.startsWith("/dashboard/kitchen") ||
-    location.pathname.startsWith("/dashboard/cash-register");
+    location.pathname.startsWith("/dashboard/cash-register") ||
+    location.pathname.startsWith("/dashboard/settings");
 
   return (
     <>

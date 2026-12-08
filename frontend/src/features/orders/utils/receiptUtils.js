@@ -1,7 +1,8 @@
 import { jsPDF } from "jspdf";
+import { getCachedRestaurantSettings } from "@/features/settings/services/settingsService";
 
-function formatCOP(value = 0) {
-  return `$${Math.round(Number(value) || 0).toLocaleString("es-CO")}`;
+function formatMoney(value = 0, symbol = "$") {
+  return `${symbol}${Math.round(Number(value) || 0).toLocaleString("es-CO")}`;
 }
 
 /**
@@ -19,13 +20,17 @@ export function downloadOrderReceiptPDF({
   paidAmount = null,
   changeAmount = null,
 }) {
+  const settings = getCachedRestaurantSettings();
   const safeItems = Array.isArray(items) ? items : [];
-  const taxIncluded = Math.round(totalAmount * 0.08);
+  const taxRate = Math.max(0, Number(settings.taxRate ?? 8));
+  const taxIncluded = Math.round(totalAmount * (taxRate / 100));
   const subtotalBase = Math.max(0, totalAmount - taxIncluded);
-  const receiptCode = `JAMF-${String(orderId || 0).padStart(6, "0")}`;
+  const prefix = (settings.receiptPrefix || "JAMF").toUpperCase();
+  const symbol = settings.currencySymbol || "$";
+  const receiptCode = `${prefix}-${String(orderId || 0).padStart(6, "0")}`;
 
   // Altura dinámica según cantidad de platillos para tirilla térmica de 80mm
-  const estimatedHeight = Math.max(138, 108 + safeItems.length * 7 + (paidAmount ? 12 : 0));
+  const estimatedHeight = Math.max(146, 116 + safeItems.length * 7 + (paidAmount ? 12 : 0));
 
   const doc = new jsPDF({
     orientation: "portrait",
@@ -36,18 +41,24 @@ export function downloadOrderReceiptPDF({
   const centerX = 40;
   let y = 10;
 
-  // Encabezado del Restaurante
+  // Encabezado dinámico del Restaurante (White-Label)
   doc.setFont("courier", "bold");
-  doc.setFontSize(13);
-  doc.text("RESTAURANTE JAMF", centerX, y, { align: "center" });
+  doc.setFontSize(12);
+  doc.text(String(settings.restaurantName || "RESTAURANTE").toUpperCase().slice(0, 26), centerX, y, { align: "center" });
   y += 5;
 
   doc.setFont("courier", "normal");
   doc.setFontSize(8);
-  doc.text("Cocina de Autor & Parrilla Gourmet", centerX, y, { align: "center" });
+  if (settings.tagline) {
+    doc.text(String(settings.tagline).slice(0, 38), centerX, y, { align: "center" });
+    y += 4;
+  }
+  doc.text(`NIT: ${settings.nit || "-"} | ${settings.taxRegime || "POS"}`.slice(0, 40), centerX, y, { align: "center" });
   y += 4;
-  doc.text("NIT: 901.317.229-3  |  Regimen Comun", centerX, y, { align: "center" });
-  y += 4;
+  if (settings.address || settings.phone) {
+    doc.text([settings.address, settings.phone].filter(Boolean).join(" - ").slice(0, 40), centerX, y, { align: "center" });
+    y += 4;
+  }
   doc.text("Comprobante de Venta POS", centerX, y, { align: "center" });
   y += 4;
   doc.text("----------------------------------------", centerX, y, { align: "center" });
@@ -82,7 +93,7 @@ export function downloadOrderReceiptPDF({
   safeItems.forEach((it) => {
     const qtyText = `${it.qty || 1}x`;
     const nameText = String(it.name || it.raw || "").slice(0, 22);
-    const valText = it.lineTotal > 0 ? formatCOP(it.lineTotal) : "-";
+    const valText = it.lineTotal > 0 ? formatMoney(it.lineTotal, symbol) : "-";
     doc.text(`${qtyText.padEnd(4, " ")} ${nameText}`, 5, y);
     doc.text(valText, 75, y, { align: "right" });
     y += 5;
@@ -94,16 +105,18 @@ export function downloadOrderReceiptPDF({
   // Totales
   doc.setFontSize(8.5);
   doc.text("Subtotal base:", 5, y);
-  doc.text(formatCOP(subtotalBase), 75, y, { align: "right" });
+  doc.text(formatMoney(subtotalBase, symbol), 75, y, { align: "right" });
   y += 4.5;
-  doc.text("Impoconsumo (8% incl.):", 5, y);
-  doc.text(formatCOP(taxIncluded), 75, y, { align: "right" });
-  y += 5.5;
+  if (taxRate > 0) {
+    doc.text(`${settings.taxLabel || "Impoconsumo"} (${taxRate}% incl.):`, 5, y);
+    doc.text(formatMoney(taxIncluded, symbol), 75, y, { align: "right" });
+    y += 5.5;
+  }
 
   doc.setFont("courier", "bold");
   doc.setFontSize(11);
   doc.text("TOTAL PAGADO:", 5, y);
-  doc.text(formatCOP(totalAmount), 75, y, { align: "right" });
+  doc.text(formatMoney(totalAmount, symbol), 75, y, { align: "right" });
   y += 5.5;
 
   doc.setFont("courier", "normal");
@@ -120,10 +133,10 @@ export function downloadOrderReceiptPDF({
   doc.setFont("courier", "normal");
   if (paidAmount && Number(paidAmount) > 0) {
     doc.text("Efectivo recibido:", 5, y);
-    doc.text(formatCOP(paidAmount), 75, y, { align: "right" });
+    doc.text(formatMoney(paidAmount, symbol), 75, y, { align: "right" });
     y += 4.5;
     doc.text("Devuelta / Cambio:", 5, y);
-    doc.text(formatCOP(changeAmount || 0), 75, y, { align: "right" });
+    doc.text(formatMoney(changeAmount || 0, symbol), 75, y, { align: "right" });
     y += 5;
   }
 
@@ -141,9 +154,9 @@ export function downloadOrderReceiptPDF({
 
   doc.setFont("courier", "normal");
   doc.setFontSize(8);
-  doc.text("Gracias por su visita a JAMF!", centerX, y, { align: "center" });
+  doc.text(String(settings.receiptFooter || "Gracias por su visita!").slice(0, 40), centerX, y, { align: "center" });
 
-  doc.save(`Recibo_JAMF_Orden_${orderId || "POS"}.pdf`);
+  doc.save(`Recibo_${prefix}_Orden_${orderId || "POS"}.pdf`);
 }
 
 /**
@@ -161,10 +174,14 @@ export function printOrderReceiptWindow({
   paidAmount = null,
   changeAmount = null,
 }) {
+  const settings = getCachedRestaurantSettings();
   const safeItems = Array.isArray(items) ? items : [];
-  const taxIncluded = Math.round(totalAmount * 0.08);
+  const taxRate = Math.max(0, Number(settings.taxRate ?? 8));
+  const taxIncluded = Math.round(totalAmount * (taxRate / 100));
   const subtotalBase = Math.max(0, totalAmount - taxIncluded);
-  const receiptCode = `JAMF-${String(orderId || 0).padStart(6, "0")}`;
+  const prefix = (settings.receiptPrefix || "JAMF").toUpperCase();
+  const symbol = settings.currencySymbol || "$";
+  const receiptCode = `${prefix}-${String(orderId || 0).padStart(6, "0")}`;
 
   const printWin = window.open("", "_blank", "width=380,height=640");
   if (!printWin) return;
@@ -175,7 +192,7 @@ export function printOrderReceiptWindow({
       <tr>
         <td style="padding:3px 0;">${it.qty || 1}x ${it.name || it.raw}</td>
         <td style="text-align:right;padding:3px 0;white-space:nowrap;">${
-          it.lineTotal > 0 ? formatCOP(it.lineTotal) : "-"
+          it.lineTotal > 0 ? formatMoney(it.lineTotal, symbol) : "-"
         }</td>
       </tr>`
     )
@@ -212,9 +229,10 @@ export function printOrderReceiptWindow({
       </head>
       <body>
         <div class="center">
-          <div class="bold" style="font-size:16px;">RESTAURANTE JAMF</div>
-          <div>Cocina de Autor &amp; Parrilla</div>
-          <div>NIT: 901.317.229-3</div>
+          <div class="bold" style="font-size:16px;text-transform:uppercase;">${settings.restaurantName || "RESTAURANTE"}</div>
+          ${settings.tagline ? `<div>${settings.tagline}</div>` : ""}
+          <div>NIT: ${settings.nit || "-"} • ${settings.taxRegime || ""}</div>
+          ${settings.address || settings.phone ? `<div style="font-size:11px;">${[settings.address, settings.phone].filter(Boolean).join(" • ")}</div>` : ""}
           <div style="font-size:11px;margin-top:2px;">Comprobante de Venta POS</div>
         </div>
         <div class="divider"></div>
@@ -235,17 +253,17 @@ export function printOrderReceiptWindow({
         </table>
         <div class="divider"></div>
         <table>
-          <tr><td>Subtotal base</td><td style="text-align:right;">${formatCOP(subtotalBase)}</td></tr>
-          <tr><td>Impoconsumo (8% incl.)</td><td style="text-align:right;">${formatCOP(taxIncluded)}</td></tr>
-          <tr class="total-row"><td style="padding-top:6px;">TOTAL</td><td style="text-align:right;padding-top:6px;">${formatCOP(totalAmount)}</td></tr>
+          <tr><td>Subtotal base</td><td style="text-align:right;">${formatMoney(subtotalBase, symbol)}</td></tr>
+          ${taxRate > 0 ? `<tr><td>${settings.taxLabel || "Impoconsumo"} (${taxRate}% incl.)</td><td style="text-align:right;">${formatMoney(taxIncluded, symbol)}</td></tr>` : ""}
+          <tr class="total-row"><td style="padding-top:6px;">TOTAL</td><td style="text-align:right;padding-top:6px;">${formatMoney(totalAmount, symbol)}</td></tr>
         </table>
         <div class="divider"></div>
         <table>
           <tr><td>Método de pago</td><td style="text-align:right;" class="bold">${paymentMethod}</td></tr>
           ${
             paidAmount && Number(paidAmount) > 0
-              ? `<tr><td>Efectivo recibido</td><td style="text-align:right;">${formatCOP(paidAmount)}</td></tr>
-                 <tr><td>Devuelta / Cambio</td><td style="text-align:right;" class="bold">${formatCOP(changeAmount || 0)}</td></tr>`
+              ? `<tr><td>Efectivo recibido</td><td style="text-align:right;">${formatMoney(paidAmount, symbol)}</td></tr>
+                 <tr><td>Devuelta / Cambio</td><td style="text-align:right;" class="bold">${formatMoney(changeAmount || 0, symbol)}</td></tr>`
               : ""
           }
         </table>
@@ -253,7 +271,7 @@ export function printOrderReceiptWindow({
         <div class="center">
           <div class="barcode">||| || | |||| | || |||</div>
           <div style="font-size:11px;">${receiptCode}</div>
-          <div style="margin-top:6px;">¡Gracias por su visita a JAMF!</div>
+          <div style="margin-top:6px;">${settings.receiptFooter || "¡Gracias por su visita!"}</div>
         </div>
         <script>
           window.onload = function() { window.print(); };

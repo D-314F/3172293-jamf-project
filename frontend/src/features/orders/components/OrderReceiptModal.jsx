@@ -12,6 +12,7 @@ import {
   downloadOrderReceiptPDF,
   printOrderReceiptWindow,
 } from "../utils/receiptUtils";
+import { useRestaurantSettings } from "@/features/settings";
 
 /**
  * Vista visual de Tirilla / Recibo POS:
@@ -25,6 +26,7 @@ export function OrderReceiptPanel({
   closeLabel = "Listo / Cerrar",
 }) {
   const [expandedMobile, setExpandedMobile] = useState(false);
+  const settings = useRestaurantSettings();
 
   if (!receiptData) return null;
 
@@ -41,9 +43,12 @@ export function OrderReceiptPanel({
     changeAmount = null,
   } = receiptData;
 
-  const taxIncluded = Math.round(totalAmount * 0.08);
+  const taxRate = Math.max(0, Number(settings.taxRate ?? 8));
+  const taxIncluded = Math.round(totalAmount * (taxRate / 100));
   const subtotalBase = Math.max(0, totalAmount - taxIncluded);
-  const receiptCode = `JAMF-${String(orderId || 0).padStart(6, "0")}`;
+  const prefix = (settings.receiptPrefix || "JAMF").toUpperCase();
+  const symbol = settings.currencySymbol || "$";
+  const receiptCode = `${prefix}-${String(orderId || 0).padStart(6, "0")}`;
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 items-stretch whitespace-normal">
@@ -67,15 +72,20 @@ export function OrderReceiptPanel({
           }`}
         >
           <div className="text-center border-b border-dashed border-black/30 pb-2.5">
-            <p className="text-sm font-extrabold tracking-widest">
-              RESTAURANTE JAMF
+            <p className="text-sm font-extrabold tracking-widest uppercase">
+              {settings.restaurantName}
             </p>
-            <p className="text-[11px] text-black/70">
-              Cocina de Autor &amp; Parrilla
-            </p>
+            {settings.tagline && (
+              <p className="text-[11px] text-black/70">{settings.tagline}</p>
+            )}
             <p className="text-[10px] text-black/60">
-              NIT: 901.317.229-3 • Comprobante POS
+              NIT: {settings.nit || "-"} • {settings.taxRegime || "Comprobante POS"}
             </p>
+            {(settings.address || settings.phone) && (
+              <p className="text-[10px] text-black/60">
+                {[settings.address, settings.phone].filter(Boolean).join(" • ")}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1 text-[11px] border-b border-dashed border-black/30 pb-2">
@@ -126,15 +136,28 @@ export function OrderReceiptPanel({
           <div className="space-y-1 text-[11px] border-b border-dashed border-black/30 pb-2">
             <div className="flex justify-between text-black/70">
               <span>Subtotal base</span>
-              <span>${subtotalBase.toLocaleString("es-CO")}</span>
+              <span>
+                {symbol}
+                {subtotalBase.toLocaleString("es-CO")}
+              </span>
             </div>
-            <div className="flex justify-between text-black/70">
-              <span>Impoconsumo (8% incl.)</span>
-              <span>${taxIncluded.toLocaleString("es-CO")}</span>
-            </div>
+            {taxRate > 0 && (
+              <div className="flex justify-between text-black/70">
+                <span>
+                  {settings.taxLabel || "Impoconsumo"} ({taxRate}% incl.)
+                </span>
+                <span>
+                  {symbol}
+                  {taxIncluded.toLocaleString("es-CO")}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between text-sm font-extrabold pt-1">
               <span>TOTAL PAGADO</span>
-              <span>${totalAmount.toLocaleString("es-CO")}</span>
+              <span>
+                {symbol}
+                {totalAmount.toLocaleString("es-CO")}
+              </span>
             </div>
           </div>
 
@@ -174,7 +197,7 @@ export function OrderReceiptPanel({
             </div>
             <p className="text-[10px] tracking-widest font-bold">{receiptCode}</p>
             <p className="text-[10px] text-black/65 mt-0.5">
-              ¡Gracias por su visita a JAMF!
+              {settings.receiptFooter || "¡Gracias por su visita!"}
             </p>
           </div>
 
