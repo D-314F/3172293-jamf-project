@@ -2,6 +2,12 @@
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 
+function formatThousandsEsCo(rawVal) {
+  const digits = String(rawVal ?? "").replace(/[^\d]/g, "");
+  if (!digits) return "";
+  return Number(digits).toLocaleString("es-CO");
+}
+
 export default function Input({
   label,
   error,
@@ -10,11 +16,40 @@ export default function Input({
   size = "md",
   className = "",
   disabled = false,
+  currency = false,
+  value,
+  onChange,
+  name,
   ...props
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const isPassword = type === "password";
-  const resolvedType = isPassword ? (showPassword ? "text" : "password") : type;
+  const resolvedType = currency
+    ? "text"
+    : isPassword
+    ? showPassword
+      ? "text"
+      : "password"
+    : type;
+
+  const displayedValue = currency ? formatThousandsEsCo(value) : value;
+
+  const handleInputChange = (e) => {
+    if (!currency) {
+      onChange?.(e);
+      return;
+    }
+
+    const cleanDigits = String(e.target.value || "").replace(/[^\d]/g, "");
+    onChange?.({
+      ...e,
+      target: {
+        ...e.target,
+        name: name ?? e.target.name,
+        value: cleanDigits,
+      },
+    });
+  };
 
   // M3: controles interactivos con altura táctil mínima de 48px
   const sizes = {
@@ -39,12 +74,22 @@ export default function Input({
       )}
 
       <div className="relative w-full">
+        {currency && (
+          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-medium font-bold text-[var(--color-text-muted)] pointer-events-none select-none">
+            $
+          </span>
+        )}
+
         <input
           id={htmlFor}
+          name={name}
           type={resolvedType}
+          inputMode={currency ? "numeric" : props.inputMode}
           disabled={disabled}
+          value={displayedValue}
+          onChange={handleInputChange}
           className={`
-            w-full rounded-xl border pl-4 ${isPassword ? "pr-12" : "pr-4"}
+            w-full rounded-xl border ${currency ? "pl-8" : "pl-4"} ${isPassword ? "pr-12" : "pr-4"}
             font-[var(--font-body)]
             bg-[var(--color-background)]
             text-[var(--color-text-primary)]

@@ -274,11 +274,11 @@ export default function OrderPaymentModal({
             <div className="p-4 rounded-2xl bg-[var(--color-surface-dark)] border border-[var(--color-border)]/70 space-y-3">
               <Input
                 label="Monto recibido del cliente (COP)"
-                type="number"
+                currency={true}
                 name="receivedAmount"
                 value={receivedInput}
                 onChange={(e) => setReceivedInputOverride(e.target.value)}
-                placeholder={`Escribe el monto recibido (ej. ${totalToPay})`}
+                placeholder={`Escribe el monto recibido (ej. ${totalToPay.toLocaleString("es-CO")})`}
               />
 
               <div className="space-y-1.5">

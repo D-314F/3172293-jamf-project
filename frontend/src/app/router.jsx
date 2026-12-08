@@ -13,7 +13,14 @@ import { ProviderCreateForm, ProviderListPage, ProviderDetailPage, ProviderEditP
 import { InventoryForm, InventoryListPage, InventoryDetailsForm, EditInventoryPage, ViewInventoryPage } from "@/features/inventory";
 
 
-import { OrderForm, OrderListPage, EditOrderPage, ViewOrderPage } from "@/features/orders";
+import {
+  OrderForm,
+  OrderListPage,
+  EditOrderPage,
+  ViewOrderPage,
+  KitchenDisplayPage,
+  CashRegisterPage,
+} from "@/features/orders";
 
 import HomePage from "@/features/home/pages/HomePage";
 import LoginForm from "@/features/auth/components/LoginForm";
@@ -92,6 +99,8 @@ const router = createBrowserRouter([
       { path: "orders/edit/:id", element: <EditOrderPage /> },
       { path: "orders/detail/:id", element: <ViewOrderPage /> },
       { path: "OrderForm", element: <OrderForm /> },
+      { path: "kitchen", element: <KitchenDisplayPage /> },
+      { path: "cash-register", element: <CashRegisterPage /> },
     ],
   },
 ]);

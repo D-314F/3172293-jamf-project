@@ -16,6 +16,7 @@ import groupsRoutes from "./features/groups/groups.routes.js";
 import accessRoutes from "./features/access/access.routes.js";
 import uploadRoutes from "./features/uploads/upload.routes.js";
 import tablesRoutes from "./features/tables/tables.routes.js";
+import cashRoutes from "./features/cash/cash.routes.js";
 
 // Instancia principal de Express
 const app = express();
@@ -62,6 +63,7 @@ app.use("/api/groups", groupsRoutes);
 app.use("/api/access", accessRoutes);
 app.use("/api/uploads", uploadRoutes);
 app.use("/api/tables", tablesRoutes);
+app.use("/api/cash-shifts", cashRoutes);
 
 // Exportamos la app configurada
 export default app;

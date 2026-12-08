@@ -25,7 +25,7 @@ export const orderController = {
     async update(req, res) {
         try {
             const { id } = req.params;
-            const updatedOrder = await orderService.updateOrder(id, req.body);
+            const updatedOrder = await orderService.updateOrder(id, req.body, req.user?.id || null);
             return res.status(200).json({
                 message: "Orden actualizada correctamente",
                 orderId: updatedOrder.id,
