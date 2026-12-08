@@ -10,6 +10,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { homeContent } from "../data/homeContent";
+import { useRestaurantSettings } from "@/features/settings";
 
 const HIGHLIGHTS = [
   {
@@ -30,6 +31,7 @@ const HIGHLIGHTS = [
 ];
 
 export default function HomePage() {
+  const settings = useRestaurantSettings();
   const {
     topBannerText,
     heroTitle,
@@ -48,7 +50,7 @@ export default function HomePage() {
             {topBannerText || "Exquisitez en Cada Bocado."}
           </span>
           <span className="text-small uppercase tracking-wider opacity-80 hidden sm:inline">
-            JAMF POS Gastronómico
+            {settings.restaurantName} • POS
           </span>
         </div>
 
