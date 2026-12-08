@@ -155,7 +155,7 @@ export const orderService = {
         return mapOrderFromDb(order);
     },
 
-    async updateOrder(id, data) {
+    async updateOrder(id, data, actorUserId = null) {
         const client = await pool.connect();
         try {
             await client.query("BEGIN");
@@ -207,6 +207,73 @@ export const orderService = {
 
             await adjustStockForDeltas(client, oldMap, newMap);
 
+            const cashShiftId =
+                data.cashShiftId !== undefined
+                    ? Number(data.cashShiftId) || null
+                    : existing.cash_shift_id ?? null;
+
+            const existingIsPaid =
+                String(existing.order_status || "").trim().toLowerCase() === "pagada";
+            const targetIsPaid =
+                String(orderData.orderStatus || "").trim().toLowerCase() === "pagada";
+
+            // Protección atómica anti-doble cobro (Race Condition entre dos cajas simultáneas)
+            if (targetIsPaid && data.cashShiftId !== undefined && existingIsPaid) {
+                const err = new Error(
+                    `La orden #${existing.id} ya fue cobrada anteriormente en otra caja. Actualiza la pantalla para ver el estado real.`
+                );
+                err.statusCode = 409;
+                throw err;
+            }
+
+            // Protección de propiedad de turno de caja (solo el cajero titular o Administrador puede cobrar en esa caja)
+            if (targetIsPaid && cashShiftId && actorUserId) {
+                const shiftRes = await client.query(
+                    "SELECT id, register_code, opened_by, status FROM public.cash_shifts WHERE id = $1",
+                    [cashShiftId]
+                );
+                const shiftRow = shiftRes.rows[0];
+                if (!shiftRow || shiftRow.status !== "OPEN") {
+                    const err = new Error(
+                        "El turno de caja seleccionado ya está cerrado o no existe. Selecciona una caja abierta."
+                    );
+                    err.statusCode = 409;
+                    throw err;
+                }
+
+                const actorRes = await client.query(
+                    `SELECT u.user_name, u.user_email, u.user_type,
+                            ARRAY_REMOVE(ARRAY_AGG(LOWER(TRIM(g.group_name))), NULL) AS group_names
+                     FROM public.users u
+                     LEFT JOIN public.user_groups ug ON ug.user_id = u.id
+                     LEFT JOIN public.groups g ON g.group_id = ug.group_id
+                     WHERE u.id = $1
+                     GROUP BY u.id, u.user_name, u.user_email, u.user_type`,
+                    [Number(actorUserId)]
+                );
+                const actor = actorRes.rows[0];
+                if (actor) {
+                    const isAdmin =
+                        String(actor.user_type || "").trim().toLowerCase() === "administrador" ||
+                        (Array.isArray(actor.group_names) &&
+                            actor.group_names.includes("administrador"));
+                    const ownerNorm = String(shiftRow.opened_by || "").trim().toLowerCase();
+                    const isOwner =
+                        ownerNorm === String(actor.user_name || "").trim().toLowerCase() ||
+                        ownerNorm === String(actor.user_email || "").trim().toLowerCase();
+
+                    if (!isAdmin && !isOwner) {
+                        const err = new Error(
+                            `No puedes cobrar en ${shiftRow.register_code}: está abierta por "${shiftRow.opened_by}". Usa tu propia caja asignada.`
+                        );
+                        err.statusCode = 403;
+                        throw err;
+                    }
+                }
+            }
+
+            const isBecomingPaid = targetIsPaid && !existingIsPaid;
+
             const updateRes = await client.query(
                 `UPDATE public.orders SET
                     table_number = $1,
@@ -215,8 +282,10 @@ export const orderService = {
                     quantity = $4,
                     order_status = $5,
                     observations = $6,
-                    is_active = $7
-                 WHERE id = $8
+                    is_active = $7,
+                    cash_shift_id = COALESCE($8, cash_shift_id),
+                    paid_at = CASE WHEN $9 THEN CURRENT_TIMESTAMP ELSE paid_at END
+                 WHERE id = $10
                  RETURNING id;`,
                 [
                     orderData.tableNumber,
@@ -226,6 +295,8 @@ export const orderService = {
                     orderData.orderStatus,
                     orderData.observations,
                     orderData.isActive,
+                    cashShiftId,
+                    isBecomingPaid,
                     Number(id),
                 ]
             );

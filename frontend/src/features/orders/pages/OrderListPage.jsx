@@ -10,6 +10,7 @@ import {
   ChefHat,
   CalendarDays,
   RotateCcw,
+  Wallet,
 } from "lucide-react";
 import { DataTable, Button } from "@/shared";
 import { OrderColumns } from "../table/OrderColumns";
@@ -147,7 +148,23 @@ export default function OrderListPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-start sm:justify-end gap-4">
+        <div className="flex flex-wrap items-center justify-start sm:justify-end gap-3">
+          <Button
+            variant="outline"
+            onClick={() => navigate("/dashboard/kitchen")}
+          >
+            <ChefHat className="w-4 h-4" />
+            Cocina (KDS)
+          </Button>
+
+          <Button
+            variant="outline"
+            onClick={() => navigate("/dashboard/cash-register")}
+          >
+            <Wallet className="w-4 h-4" />
+            Arqueo de Caja
+          </Button>
+
           {canReport && (
             <Button
               variant="secondary"

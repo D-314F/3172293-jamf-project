@@ -20,6 +20,8 @@ import {
   Home,
   LayoutGrid,
   X,
+  ChefHat,
+  Wallet,
 } from "lucide-react";
 import {
   IconButton,
@@ -239,6 +241,18 @@ export default function Navbar() {
       to: "/dashboard/orderList",
       icon: Logs,
     },
+    allowedModules.orders && {
+      label: "Cocina",
+      fullLabel: "Pantalla de Cocina (KDS)",
+      to: "/dashboard/kitchen",
+      icon: ChefHat,
+    },
+    allowedModules.orders && {
+      label: "Caja",
+      fullLabel: "Arqueo y Cierre de Caja",
+      to: "/dashboard/cash-register",
+      icon: Wallet,
+    },
     allowedModules.providers && {
       label: "Proveedores",
       fullLabel: "Gestionar Proveedores",
@@ -267,7 +281,9 @@ export default function Navbar() {
     location.pathname.startsWith("/dashboard/dish") ||
     location.pathname.startsWith("/dashboard/provider") ||
     location.pathname.startsWith("/dashboard/inventory") ||
-    location.pathname.startsWith("/dashboard/permissions");
+    location.pathname.startsWith("/dashboard/permissions") ||
+    location.pathname.startsWith("/dashboard/kitchen") ||
+    location.pathname.startsWith("/dashboard/cash-register");
 
   return (
     <>

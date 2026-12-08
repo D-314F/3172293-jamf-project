@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Select } from "@/shared";
 import { ESTADOS_ORDEN } from "../data/ordersData";
 import { updateOrder } from "../services/orderServices";
-import OrderPaymentModal from "./OrderPaymentModal";
 import {
   showConfirmDeleteAlert,
   showSuccessAlert,
@@ -11,16 +10,16 @@ import {
 } from "@/shared/services/alertService";
 
 export default function OrderStatusCell({ order, canEdit = true }) {
-  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const navigate = useNavigate();
   const status = order.estado || "En preparación";
 
   const handleStatusSelect = async (e) => {
     const newStatus = e.target.value;
     if (!newStatus || newStatus === status) return;
 
-    // Al marcar "Pagada", se abre el Modal de Cobro POS para elegir método de pago y devuelta
+    // Todo cobro ("Pagada") pasa obligatoriamente por el módulo de Caja para registrar cajero, turno y movimiento de dinero
     if (newStatus === "Pagada") {
-      setIsPaymentModalOpen(true);
+      navigate(`/dashboard/cash-register?payOrderId=${order.id}`);
       return;
     }
 
@@ -62,29 +61,6 @@ export default function OrderStatusCell({ order, canEdit = true }) {
     }
   };
 
-  const handleConfirmPayment = async ({
-    observations,
-  }) => {
-    try {
-      await updateOrder(order.id, {
-        estado: "Pagada",
-        observations,
-      });
-
-      window.dispatchEvent(
-        new CustomEvent("jamf:order-status-updated", {
-          detail: { id: order.id, estado: "Pagada", observations },
-        })
-      );
-    } catch (err) {
-      showUserErrorAlert({
-        title: "Error al registrar pago",
-        text: err.message || "No se pudo completar el cobro de la orden.",
-      });
-      throw err;
-    }
-  };
-
   return (
     <div className="min-w-[185px]">
       <Select
@@ -96,14 +72,6 @@ export default function OrderStatusCell({ order, canEdit = true }) {
         hidePlaceholder={true}
         itemName={`la orden #${order.id} (Mesa ${order.mesa})`}
         className="bg-[var(--color-background)] text-[var(--color-text-primary)] min-h-[48px] text-medium font-medium border-[var(--color-brand)] cursor-pointer"
-      />
-
-      <OrderPaymentModal
-        isOpen={isPaymentModalOpen}
-        order={order}
-        onClose={() => setIsPaymentModalOpen(false)}
-        onConfirmPayment={handleConfirmPayment}
-        onReceiptDone={() => setIsPaymentModalOpen(false)}
       />
     </div>
   );
