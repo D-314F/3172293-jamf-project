@@ -1,0 +1,80 @@
+@import url(tokens.css);
+@import url(semantic.css);
+@import "tailwindcss"; /* Esta línea debe quedar al final para que funcione */
+
+@theme {
+    /* ======== BRAND ======== */
+    --color-brand: var(--semantic-brand);
+    --color-brand-hover: var(--semantic-brand-hover);
+    --color-brand-soft: var(--semantic-brand-soft);
+    --color-brand-soft-hover: var(--semantic-brand-soft-hover);
+
+    /* ======== BACKGROUND & SURFACES ======== */
+    --color-background: var(--semantic-background);
+    --color-surface: var(--semantic-surface);
+    --color-surface-muted: var(--semantic-surface-muted);
+    --color-background-inverse: var(--semantic-background-inverse);
+    --color-surface-dark: var(--semantic-surface-dark);
+    --color-backdrop-overlay: var(--semantic-backdrop-overlay);
+    --color-text-on-solid: var(--semantic-text-on-solid);
+
+    /* ======== TEXT ======== */
+    --color-text-primary: var(--semantic-text-primary);
+    --color-text-secondary: var(--semantic-text-secondary);
+    --color-text-muted: var(--semantic-text-muted);
+    --color-text-inverse: var(--semantic-text-inverse);
+
+    /* ======== BORDER ======== */
+    --color-border: var(--semantic-border);
+    --color-border-strong: var(--semantic-border-strong);
+
+    /* ======== FOCUS ======== */
+    --color-focus-ring: var(--semantic-focus-ring);
+    --color-focus-border: var(--semantic-focus-border);
+
+    /* ======== STATE ======== */
+    --color-success: var(--semantic-success);
+    --color-warning: var(--semantic-warning);
+    --color-error: var(--semantic-error);
+
+    /* ======== TYPOGRAPHY ======== */
+    --text-display: var(--semantic-font-size-display);
+    --text-main: var(--semantic-font-size-h1);
+    --text-title: var(--semantic-font-size-h2);
+    --text-subtitle: var(--semantic-font-size-h3);
+    --text-large: var(--semantic-font-size-h3);
+    --text-body: var(--semantic-font-size-body);
+    --text-base: var(--semantic-font-size-body);
+    --text-medium: var(--semantic-font-size-medium);
+    --text-small: var(--semantic-font-size-small);
+    --text-caption: var(--semantic-font-size-caption);
+
+    /* ======== FONT WEIGHT (Corregido typo --semantic-font-weight-heading) ======== */
+    --font-heading: var(--semantic-font-weight-heading);
+    --font-body: var(--semantic-font-weight-body);
+    --font-label: var(--semantic-font-weight-label);
+}
+
+@layer base {
+    input[type="search"]::-webkit-search-decoration,
+    input[type="search"]::-webkit-search-cancel-button,
+    input[type="search"]::-webkit-search-results-button,
+    input[type="search"]::-webkit-search-results-decoration {
+        display: none;
+    }
+
+    select.appearance-none {
+        -webkit-appearance: none;
+        -moz-appearance: none;
+        appearance: none;
+        background-image: none;
+    }
+
+    select.appearance-none::-ms-expand {
+        display: none;
+    }
+
+    select.appearance-none::picker-icon {
+        display: none;
+    }
+}

@@ -1,0 +1,133 @@
+import { settingsRepository } from "./settings.repository.js";
+
+function mapRow(row) {
+    if (!row) {
+        return {
+            restaurantName: "RESTAURANTE JAMF",
+            tagline: "Cocina de Autor & Parrilla Gourmet",
+            nit: "901.317.229-3",
+            taxRegime: "Régimen Común",
+            address: "Pereira, Risaralda",
+            phone: "+57 300 000 0000",
+            receiptPrefix: "JAMF",
+            taxLabel: "Impoconsumo",
+            taxRate: 8,
+            currencySymbol: "$",
+            receiptFooter: "¡Gracias por su visita a JAMF!",
+            updatedBy: null,
+            updatedAt: null,
+        };
+    }
+
+    return {
+        restaurantName: row.restaurant_name,
+        tagline: row.tagline,
+        nit: row.nit,
+        taxRegime: row.tax_regime,
+        address: row.address,
+        phone: row.phone,
+        receiptPrefix: row.receipt_prefix,
+        taxLabel: row.tax_label,
+        taxRate: Number(row.tax_rate ?? 8),
+        currencySymbol: row.currency_symbol || "$",
+        receiptFooter: row.receipt_footer,
+        updatedBy: row.updated_by || null,
+        updatedAt: row.updated_at || null,
+    };
+}
+
+export const settingsService = {
+    async getSettings() {
+        const row = await settingsRepository.getSettings();
+        return mapRow(row);
+    },
+
+    async updateSettings(body = {}, updatedBy = null) {
+        const current = await this.getSettings();
+
+        const restaurantName = String(
+            body.restaurantName ?? current.restaurantName
+        )
+            .trim()
+            .slice(0, 120);
+        if (restaurantName.length < 2) {
+            const err = new Error(
+                "El nombre del restaurante debe tener al menos 2 caracteres."
+            );
+            err.statusCode = 400;
+            throw err;
+        }
+
+        const tagline = String(body.tagline ?? current.tagline)
+            .trim()
+            .slice(0, 140);
+        const nit = String(body.nit ?? current.nit)
+            .trim()
+            .slice(0, 40);
+        const taxRegime = String(body.taxRegime ?? current.taxRegime)
+            .trim()
+            .slice(0, 60);
+        const address = String(body.address ?? current.address)
+            .trim()
+            .slice(0, 160);
+        const phone = String(body.phone ?? current.phone)
+            .trim()
+            .slice(0, 40);
+
+        const receiptPrefix = String(
+            body.receiptPrefix ?? current.receiptPrefix
+        )
+            .trim()
+            .toUpperCase()
+            .replace(/[^A-Z0-9-]/g, "")
+            .slice(0, 12);
+        if (receiptPrefix.length < 2) {
+            const err = new Error(
+                "El prefijo de recibo debe tener entre 2 y 12 caracteres alfanuméricos (ej. JAMF)."
+            );
+            err.statusCode = 400;
+            throw err;
+        }
+
+        const taxLabel = String(body.taxLabel ?? current.taxLabel)
+            .trim()
+            .slice(0, 40) || "Impoconsumo";
+
+        const taxRate = Number(body.taxRate ?? current.taxRate);
+        if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 50) {
+            const err = new Error(
+                "El porcentaje de impuesto debe ser un número entre 0 y 50."
+            );
+            err.statusCode = 400;
+            throw err;
+        }
+
+        const currencySymbol =
+            String(body.currencySymbol ?? current.currencySymbol)
+                .trim()
+                .slice(0, 6) || "$";
+
+        const receiptFooter = String(
+            body.receiptFooter ?? current.receiptFooter
+        )
+            .trim()
+            .slice(0, 180);
+
+        const updated = await settingsRepository.updateSettings({
+            restaurantName,
+            tagline,
+            nit,
+            taxRegime,
+            address,
+            phone,
+            receiptPrefix,
+            taxLabel,
+            taxRate,
+            currencySymbol,
+            receiptFooter,
+            updatedBy,
+        });
+
+        return mapRow(updated);
+    },
+};

@@ -1,0 +1,22 @@
+[
+  {
+    "id": "Administrador",
+    "value": "Administrador",
+    "label": "Administrador"
+  },
+  {
+    "id": "Cajero",
+    "value": "Cajero",
+    "label": "Cajero"
+  },
+  {
+    "id": "Mesero",
+    "value": "Mesero",
+    "label": "Mesero"
+  },
+  {
+    "id": "Cocinero",
+    "value": "Cocinero",
+    "label": "Cocinero"
+  }
+]

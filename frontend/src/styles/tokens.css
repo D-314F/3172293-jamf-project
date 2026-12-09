@@ -1,0 +1,88 @@
+:root {
+    /* Primary (Dorado JAMF) */
+    --color-primary-50: #FFF8E1;
+    --color-primary-100: #FFECB3;
+    --color-primary-200: #FFE082;
+    --color-primary-300: #FFD54F;
+    --color-primary-400: #FFCA28;
+    --color-primary-500: #FFC107;
+    --color-primary-600: #FFB300;
+    --color-primary-700: #FFA000;
+    --color-primary-800: #FF8F00;
+    --color-primary-900: #FF6F00;
+    --color-primary-950: #E65100;
+
+    /* Secondary (Coral / Rojo suave) */
+    --color-secondary-50: #FDECEC;
+    --color-secondary-100: #F8BDBD;
+    --color-secondary-200: #F59797;
+    --color-secondary-300: #F26E6E;
+    --color-secondary-400: #E74C4C;
+    --color-secondary-500: #D32F2F;
+    --color-secondary-600: #C62828;
+    --color-secondary-700: #B71C1C;
+    --color-secondary-950: #6F0505;
+
+    /* Tertiary (Tierra / Café gastronómico) */
+    --color-tertiary-50: #EFEBE9;
+    --color-tertiary-100: #D7CCC8;
+    --color-tertiary-200: #BCAAA4;
+    --color-tertiary-300: #A1887F;
+    --color-tertiary-400: #8D6E63;
+    --color-tertiary-500: #795548;
+    --color-tertiary-600: #6D4C41;
+    --color-tertiary-700: #5D4037;
+    --color-tertiary-800: #4E342E;
+    --color-tertiary-900: #3E2723;
+    --color-tertiary-950: #2C1815;
+
+    /* Neutral & Surfaces M3 (Sin negro #000 puro para evitar fatiga visual) */
+    --color-white: #FFFFFF;
+    --color-black: #121316;       /* Carbón profundo M3 en lugar de #000000 puro */
+    --color-gray-950: #1A1C20;    /* Surface Container Dark M3 */
+    --color-gray-900: #24262B;    /* Surface Elevated Dark M3 */
+    --color-gray-800: #353840;    /* Bordes sutiles sobre fondo oscuro */
+    --color-gray-700: #4B505B;
+    --color-gray-600: #646A77;
+    --color-gray-500: #858C9B;
+    --color-gray-400: #A3AAB8;    /* Texto secundario legible en oscuro */
+    --color-gray-300: #C2C7D2;    /* Etiquetas suaves de alto contraste */
+    --color-gray-200: #E1E4EA;
+    --color-gray-100: #F1F3F6;
+    --color-gray-50: #F8F9FB;
+
+    /* Colores de estado semánticos (Estilo POS Kasirin) */
+    --color-status-success: #22C55E;
+    --color-status-warning: #F59E0B;
+    --color-status-error: #EF4444;
+        /* Variantes primitivas para contraste mínimo 3:1 sobre superficies claras */
+    --color-primary-light-accent: #B37700;
+    --color-primary-light-accent-hover: #996400;
+    --color-status-success-dark: #16A34A;
+    --color-status-warning-dark: #D97706;
+    --color-backdrop-dark: transparent;
+    --color-backdrop-light: rgba(248, 249, 251, 0.45);
+    /* Typography */
+    --main-font: Helvetica, Arial, sans-serif;
+    --secondary-font: Calibri, Helvetica, Arial, sans-serif;
+
+    /* Font weights */
+    --font-weight-light: 300;
+    --font-weight-regular: 400;
+    --font-weight-medium: 500;
+    --font-weight-bold: 700;
+
+    /* Escala Tipográfica Material Design 3 (Mínimo legal: 12px / 0.75rem) */
+    --fs-xxxxl: 3.5rem;    /* 56px - Display Large */
+    --fs-xxxl: 2.75rem;    /* 44px - Display Medium */
+    --fs-xxl: 2.25rem;     /* 36px - Display Small */
+    --fs-xl: 1.875rem;     /* 30px - Headline Large */
+    --fs-lg: 1.5rem;       /* 24px - Headline Medium (h1) */
+    --fs-md: 1.25rem;      /* 20px - Title Large (h2) */
+    --fs-sm: 1.125rem;     /* 18px - Title Medium (h3) */
+    --fs-xs: 1rem;         /* 16px - Body Large (Base) */
+    --fs-xxs: 0.875rem;    /* 14px - Body Medium (Estándar móvil M3) */
+    --fs-xxxs: 0.8125rem;  /* 13px - Label Large / Body Small */
+    --fs-xxxxs: 0.75rem;   /* 12px - Label Medium / Caption (Antes era 8px) */
+
+}
