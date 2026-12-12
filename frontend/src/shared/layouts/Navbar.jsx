@@ -23,8 +23,12 @@ import {
   ChefHat,
   Wallet,
   Store,
+  Flame,
+  ArrowRight,
+  AlertTriangle,
 } from "lucide-react";
 import {
+  Button,
   IconButton,
   Dropdown,
   DropdownTrigger,
@@ -47,6 +51,12 @@ import {
   getUserInitials,
 } from "@/features/auth/services/authService";
 import UserProfileModal from "@/features/auth/components/UserProfileModal";
+import { getTrendingDishes } from "@/features/dishes/services/dishServices";
+import {
+  resolveDishImage,
+  normalizeCategoryLabel,
+  formatCopPrice,
+} from "@/features/dishes/utils/dishImages";
 
 export default function Navbar() {
   const navigate = useNavigate();
@@ -58,7 +68,15 @@ export default function Navbar() {
   const [profile, setProfile] = useState(null);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isDesktopMenuOpen, setIsDesktopMenuOpen] = useState(false);
   const [openSheetPath, setOpenSheetPath] = useState(null);
+  const [trendingDishes, setTrendingDishes] = useState([]);
+  const [trendingMeta, setTrendingMeta] = useState({
+    paidOrdersAnalyzed: 0,
+    activeKitchenOrders: 0,
+    lowStockDishes: 0,
+  });
+  const [failedTrendImgs, setFailedTrendImgs] = useState({});
 
   const isMobileSheetOpen = openSheetPath === location.pathname;
   const setIsMobileSheetOpen = (valueOrUpdater) => {
@@ -140,6 +158,29 @@ export default function Navbar() {
       isMounted = false;
     };
   }, [isAuthenticated, location.pathname]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let isMounted = true;
+
+    getTrendingDishes({ limit: 3, days: 30 })
+      .then((res) => {
+        if (!isMounted) return;
+        setTrendingDishes(Array.isArray(res?.dishes) ? res.dishes : []);
+        if (res?.meta) {
+          setTrendingMeta({
+            paidOrdersAnalyzed: Number(res.meta.paidOrdersAnalyzed || 0),
+            activeKitchenOrders: Number(res.meta.activeKitchenOrders || 0),
+            lowStockDishes: Number(res.meta.lowStockDishes || 0),
+          });
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isAuthenticated, isDesktopMenuOpen]);
 
   const handleLoginRedirect = async () => {
     setIsMobileSheetOpen(false);
@@ -233,61 +274,84 @@ export default function Navbar() {
       ));
 
   const adminModuleItems = [
-    allowedModules.users && {
-      label: "Usuarios",
-      fullLabel: "Gestionar Usuarios",
-      to: "/dashboard/userList",
-      icon: Users,
-    },
-    allowedModules.dishes && {
-      label: "Platillos",
-      fullLabel: "Gestionar Platillos",
-      to: "/dashboard/dishList",
-      icon: UtensilsCrossed,
-    },
     allowedModules.orders && {
       label: "Órdenes",
       fullLabel: "Gestionar Órdenes",
+      description: "Comandas activas e historial",
       to: "/dashboard/orderList",
       icon: Logs,
     },
     allowedModules.orders && {
       label: "Cocina",
       fullLabel: "Pantalla de Cocina (KDS)",
+      description: "Cola en tiempo real cada 15s",
       to: "/dashboard/kitchen",
       icon: ChefHat,
     },
     allowedModules.orders && {
       label: "Caja",
       fullLabel: "Arqueo y Cierre de Caja",
+      description: "Cajas físicas, cobros y turnos",
       to: "/dashboard/cash-register",
       icon: Wallet,
     },
-    allowedModules.providers && {
-      label: "Proveedores",
-      fullLabel: "Gestionar Proveedores",
-      to: "/dashboard/providerList",
-      icon: Truck,
+    allowedModules.dishes && {
+      label: "Platillos",
+      fullLabel: "Gestionar Platillos",
+      description: "Catálogo, precios y stock",
+      to: "/dashboard/dishList",
+      icon: UtensilsCrossed,
     },
     allowedModules.inventory && {
       label: "Inventario",
       fullLabel: "Gestionar Inventario",
+      description: "Insumos y existencias",
       to: "/dashboard/inventoryList",
       icon: Boxes,
+    },
+    allowedModules.providers && {
+      label: "Proveedores",
+      fullLabel: "Gestionar Proveedores",
+      description: "Directorio y abastecimiento",
+      to: "/dashboard/providerList",
+      icon: Truck,
+    },
+    allowedModules.users && {
+      label: "Usuarios",
+      fullLabel: "Gestionar Usuarios",
+      description: "Personal, roles y accesos",
+      to: "/dashboard/userList",
+      icon: Users,
     },
     allowedModules.permissions && {
       label: "Permisos",
       fullLabel: "Gestionar Permisos",
+      description: "Matriz de grupos y permisos",
       to: "/dashboard/permissions",
       icon: ShieldCheck,
     },
     isAdmin && {
       label: "Negocio",
       fullLabel: "Configuración del Negocio",
+      description: "Marca blanca, NIT y tirilla 80mm",
       to: "/dashboard/settings",
       icon: Store,
     },
   ].filter(Boolean);
+
+  const desktopMegaMenuItems = [
+    {
+      label: "Menú",
+      fullLabel: "Ver Menú Gastronómico",
+      description: "Carta digital y disponibilidad",
+      to: "/dashboard/menu",
+      icon: BookOpen,
+    },
+    ...adminModuleItems,
+  ];
+
+  const featuredDish = trendingDishes[0] || null;
+  const secondaryTrending = trendingDishes.slice(1, 3);
 
   const isHomeActive = location.pathname === "/dashboard/home";
   const isMenuActive = location.pathname === "/dashboard/menu";
@@ -304,8 +368,8 @@ export default function Navbar() {
 
   return (
     <>
-      {/* BARRA SUPERIOR */}
-      <nav className="w-full bg-[var(--color-brand)] border-b-2 border-[var(--color-background-inverse)] text-[var(--color-text-primary)]">
+      {/* BARRA SUPERIOR (Sticky fija al hacer scroll) */}
+      <nav className="sticky top-0 z-40 w-full bg-[var(--color-brand)] border-b-2 border-[var(--color-background-inverse)] text-[var(--color-text-primary)] shadow-md">
         <div className="mx-auto max-w-7xl px-3 sm:px-4 py-2">
           <div className="flex items-center justify-between gap-2 sm:gap-4 h-14 md:h-16">
             {/* 1. Logos independientes (Izquierda) */}
@@ -453,7 +517,11 @@ export default function Navbar() {
 
                   {/* DESKTOP (md+): Extensión de Perfil */}
                   <div className="relative hidden md:block">
-                    <Dropdown className="z-30">
+                    <Dropdown
+                      className="z-30"
+                      open={isDesktopMenuOpen}
+                      onOpenChange={setIsDesktopMenuOpen}
+                    >
                       <DropdownTrigger>
                         <button
                           type="button"
@@ -490,120 +558,297 @@ export default function Navbar() {
                         </button>
                       </DropdownTrigger>
 
-                      <DropdownContent className="w-80 p-3.5 rounded-3xl">
-                        {/* 1. Cabecera del Perfil */}
-                        <div className="flex items-center gap-3 pb-3 border-b border-[var(--color-border)]/20">
-                          <div className="relative w-12 h-12 rounded-full bg-[var(--color-brand)] text-[var(--color-text-primary)] flex items-center justify-center text-medium font-extrabold shrink-0 shadow-md">
-                            {avatarUrl ? (
-                              <img
-                                src={avatarUrl}
-                                alt={firstName}
-                                onError={() => setFailedAvatarUrl(rawAvatarUrl)}
-                                className="w-full h-full rounded-full object-cover"
+                      <DropdownContent className="!w-[calc(100vw-2rem)] xl:!w-[1248px] !max-w-[calc(100vw-2rem)] !mt-5 !p-4 rounded-3xl">
+                        {/* 1. Cabecera Horizontal Compacta */}
+                        <div className="flex items-center justify-between gap-4 pb-2.5 border-b border-[var(--color-border)]/20">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="relative w-11 h-11 rounded-full bg-[var(--color-brand)] text-[var(--color-text-primary)] flex items-center justify-center text-medium font-extrabold shrink-0 shadow-md">
+                              {avatarUrl ? (
+                                <img
+                                  src={avatarUrl}
+                                  alt={firstName}
+                                  onError={() => setFailedAvatarUrl(rawAvatarUrl)}
+                                  className="w-full h-full rounded-full object-cover"
+                                />
+                              ) : (
+                                initials
+                              )}
+                              <span
+                                title="Activo"
+                                className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[var(--color-success)] ring-2 ring-[var(--color-background-inverse)]"
                               />
-                            ) : (
-                              initials
-                            )}
-                            <span
-                              title="Activo"
-                              className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-[var(--color-success)] ring-2 ring-[var(--color-background-inverse)]"
-                            />
+                            </div>
+
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <p className="text-medium font-bold text-[var(--color-text-inverse)] truncate">
+                                  {profile?.userName || "Usuario JAMF"}
+                                </p>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--color-surface-dark)] border border-[var(--color-brand)]/30 text-caption font-semibold text-[var(--color-brand)] shrink-0">
+                                  <span>{profile?.userType || profile?.userRole || "Usuario"}</span>
+                                  <BadgeCheck className="w-3.5 h-3.5 text-[var(--color-brand)]" />
+                                </span>
+                              </div>
+                              <p className="text-caption text-[var(--color-text-muted)] truncate">
+                                {profile?.userEmail || "sesion@jamf.com"}
+                              </p>
+                            </div>
                           </div>
 
-                          <div className="min-w-0 flex-1">
-                            <p className="text-medium font-bold text-[var(--color-text-inverse)] truncate">
-                              {profile?.userName || "Usuario JAMF"}
-                            </p>
-                            <p className="text-caption text-[var(--color-text-muted)] truncate">
-                              {profile?.userEmail || "sesion@jamf.com"}
-                            </p>
-                            <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-[var(--color-surface-dark)] border border-[var(--color-brand)]/30 text-caption font-semibold text-[var(--color-brand)]">
-                              <span>{profile?.userType || profile?.userRole || "Usuario"}</span>
-                              <BadgeCheck className="w-3.5 h-3.5 text-[var(--color-brand)]" />
-                            </span>
+                          <div className="w-48 shrink-0">
+                            {renderThemeSwitch()}
                           </div>
                         </div>
 
-                        {/* 2. Selector de Tema Claro / Oscuro */}
-                        <div className="py-2.5 border-b border-[var(--color-border)]/20">
-                          {renderThemeSwitch()}
+                        {/* 2. Cuerpo Horizontal en 2 Zonas sin scroll interno */}
+                        <div className="grid grid-cols-12 gap-4 py-3 border-b border-[var(--color-border)]/20 items-stretch">
+                          {/* Izquierda: Módulos de Gestión */}
+                          <div className="col-span-7 lg:col-span-8 flex flex-col gap-2">
+                            <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] px-1">
+                              Módulos del Sistema POS
+                            </p>
+                            <div className="grid grid-cols-2 xl:grid-cols-3 gap-1.5">
+                              {desktopMegaMenuItems.map((item) => {
+                                const Icon = item.icon;
+                                const active = location.pathname === item.to;
+                                return (
+                                  <DropdownItem
+                                    key={item.to}
+                                    onClick={() => navigate(item.to)}
+                                    className={`!min-h-[52px] !px-2.5 !py-1.5 rounded-2xl border transition ${
+                                      active
+                                        ? "bg-[var(--color-brand)]/12 border-[var(--color-brand)]/50"
+                                        : "border-transparent hover:border-[var(--color-brand)]/25"
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-3 w-full min-w-0">
+                                      <span
+                                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border transition ${
+                                          active
+                                            ? "bg-[var(--color-brand)] text-[var(--color-text-primary)] border-[var(--color-brand)]"
+                                            : "bg-[var(--color-surface-dark)] text-[var(--color-brand)] border-[var(--color-border)]/40"
+                                        }`}
+                                      >
+                                        <Icon size={18} />
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <p
+                                          className={`text-small font-bold truncate leading-tight ${
+                                            active
+                                              ? "text-[var(--color-brand)]"
+                                              : "text-[var(--color-text-inverse)]"
+                                          }`}
+                                        >
+                                          {item.fullLabel}
+                                        </p>
+                                        <p className="text-[11px] text-[var(--color-text-muted)] truncate mt-0.5">
+                                          {item.description}
+                                        </p>
+                                      </div>
+                                    </div>
+                                  </DropdownItem>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Derecha: Cuadro compacto de Tendencias de Platillos */}
+                          <div className="col-span-5 lg:col-span-4 rounded-2xl bg-[var(--color-surface-dark)] border border-[var(--color-brand)]/30 p-3 flex flex-col justify-between gap-2">
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-brand)]">
+                                  <Flame className="w-3.5 h-3.5" />
+                                  Más Vendidos
+                                </span>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--color-success)]/15 text-[var(--color-success)] text-[10px] font-bold">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-success)]" />
+                                  {trendingMeta.paidOrdersAnalyzed > 0
+                                    ? `${trendingMeta.paidOrdersAnalyzed} ventas`
+                                    : "Carta activa"}
+                                </span>
+                              </div>
+
+                              {featuredDish ? (
+                                <>
+                                  {/* Platillo principal destacado */}
+                                  <DropdownItem
+                                    onClick={() => navigate("/dashboard/menu")}
+                                    className="!p-0 !min-h-0 rounded-xl overflow-hidden border border-[var(--color-border)]/40 hover:border-[var(--color-brand)]/60 bg-[var(--color-background-inverse)] !block"
+                                  >
+                                    <div className="relative h-20 w-full bg-[var(--color-surface-dark)] overflow-hidden">
+                                      {!failedTrendImgs[featuredDish.id] ? (
+                                        <img
+                                          src={resolveDishImage(featuredDish)}
+                                          alt={featuredDish.dishName || featuredDish.dish_name}
+                                          onError={() =>
+                                            setFailedTrendImgs((prev) => ({
+                                              ...prev,
+                                              [featuredDish.id]: true,
+                                            }))
+                                          }
+                                          className="w-full h-full object-cover"
+                                        />
+                                      ) : (
+                                        <div className="w-full h-full flex items-center justify-center text-[var(--color-brand)]/60">
+                                          <UtensilsCrossed className="w-7 h-7" />
+                                        </div>
+                                      )}
+                                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/75 text-[var(--color-brand)] text-[10px] font-bold">
+                                        {normalizeCategoryLabel(
+                                          featuredDish.dishCategory || featuredDish.dish_category
+                                        )}
+                                      </span>
+                                      <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/80 text-white text-[10px] font-bold">
+                                        {featuredDish.soldCount > 0
+                                          ? `${featuredDish.soldCount} vendidos`
+                                          : `${Number(featuredDish.effectiveStock ?? featuredDish.dishStock ?? 0)} disp.`}
+                                      </span>
+                                    </div>
+                                    <div className="px-2.5 py-2 flex items-center justify-between gap-2">
+                                      <p className="text-caption font-bold text-[var(--color-text-inverse)] truncate">
+                                        {featuredDish.dishName || featuredDish.dish_name}
+                                      </p>
+                                      <span className="text-caption font-extrabold text-[var(--color-brand)] shrink-0">
+                                        {formatCopPrice(
+                                          featuredDish.dishPrice ?? featuredDish.dish_price
+                                        )}
+                                      </span>
+                                    </div>
+                                  </DropdownItem>
+
+                                  {/* Otros 2 platillos en tendencia */}
+                                  {secondaryTrending.length > 0 && (
+                                    <div className="space-y-1.5">
+                                      {secondaryTrending.map((dish) => {
+                                        const dName = dish.dishName || dish.dish_name;
+                                        return (
+                                          <DropdownItem
+                                            key={dish.id || dName}
+                                            onClick={() => navigate("/dashboard/menu")}
+                                            className="!min-h-[48px] !px-2.5 !py-1.5 rounded-xl bg-[var(--color-background-inverse)]/60 hover:bg-[var(--color-background-inverse)]"
+                                          >
+                                            <div className="flex items-center justify-between gap-2 w-full min-w-0">
+                                              <div className="flex items-center gap-2.5 min-w-0">
+                                                <span className="w-8 h-8 rounded-lg overflow-hidden bg-[var(--color-surface-dark)] shrink-0 flex items-center justify-center">
+                                                  {!failedTrendImgs[dish.id] ? (
+                                                    <img
+                                                      src={resolveDishImage(dish)}
+                                                      alt={dName}
+                                                      onError={() =>
+                                                        setFailedTrendImgs((prev) => ({
+                                                          ...prev,
+                                                          [dish.id]: true,
+                                                        }))
+                                                      }
+                                                      className="w-full h-full object-cover"
+                                                    />
+                                                  ) : (
+                                                    <UtensilsCrossed className="w-3.5 h-3.5 text-[var(--color-brand)]/70" />
+                                                  )}
+                                                </span>
+                                                <div className="min-w-0">
+                                                  <p className="text-caption font-semibold text-[var(--color-text-inverse)] truncate leading-tight">
+                                                    {dName}
+                                                  </p>
+                                                  {dish.soldCount > 0 && (
+                                                    <p className="text-[10px] text-[var(--color-text-muted)]">
+                                                      {dish.soldCount} vendidos
+                                                    </p>
+                                                  )}
+                                                </div>
+                                              </div>
+                                              <span className="text-caption font-bold text-[var(--color-brand)] shrink-0">
+                                                {formatCopPrice(dish.dishPrice ?? dish.dish_price)}
+                                              </span>
+                                            </div>
+                                          </DropdownItem>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                <div className="p-4 rounded-xl bg-[var(--color-background-inverse)]/60 text-center space-y-1.5">
+                                  <UtensilsCrossed className="w-6 h-6 text-[var(--color-brand)] mx-auto opacity-80" />
+                                  <p className="text-caption text-[var(--color-text-muted)]">
+                                    Explora los platillos disponibles en la carta digital.
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              onClick={() => {
+                                setIsDesktopMenuOpen(false);
+                                navigate("/dashboard/menu");
+                              }}
+                              className="w-full"
+                            >
+                              <span>Explorar carta completa</span>
+                              <ArrowRight className="w-4 h-4" />
+                            </Button>
+                          </div>
                         </div>
 
-                        {/* 3. Opciones de Cuenta y Módulos */}
-                        <div className="py-1 flex flex-col gap-0.5 border-b border-[var(--color-border)]/20">
-                          <DropdownItem onClick={() => setIsProfileOpen(true)}>
-                            <div className="flex items-center justify-between w-full text-[var(--color-text-inverse)] hover:text-[var(--color-brand)] transition">
-                              <div className="flex items-center gap-3">
+                        {/* 3. Pie Horizontal Compacto con iconografía (M3 >= 48px) */}
+                        <div className="pt-2 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <DropdownItem
+                              onClick={() => setIsProfileOpen(true)}
+                              className="!w-auto !min-h-[48px] !px-3 !py-1.5"
+                            >
+                              <div className="flex items-center gap-2 text-small text-[var(--color-text-inverse)] hover:text-[var(--color-brand)] transition">
                                 <Settings
-                                  size={17}
+                                  size={16}
                                   className="text-[var(--color-brand)] shrink-0"
                                 />
                                 <span>Ajustes de perfil</span>
                               </div>
-                              <ChevronRight
-                                size={14}
-                                className="text-[var(--color-text-muted)]"
-                              />
-                            </div>
-                          </DropdownItem>
+                            </DropdownItem>
 
-                          <DropdownItem onClick={() => navigate("/dashboard/menu")}>
-                            <div
-                              className={`flex items-center justify-between w-full transition ${
-                                isMenuActive
-                                  ? "text-[var(--color-brand)] font-bold"
-                                  : "text-[var(--color-text-inverse)] hover:text-[var(--color-brand)]"
-                              }`}
-                            >
-                              <div className="flex items-center gap-3">
-                                <BookOpen
-                                  size={17}
-                                  className="text-[var(--color-brand)] shrink-0"
-                                />
-                                <span>Ver Menú Gastronómico</span>
-                              </div>
-                              {isMenuActive && (
-                                <span className="w-2 h-2 rounded-full bg-[var(--color-brand)]" />
-                              )}
-                            </div>
-                          </DropdownItem>
-
-                          {adminModuleItems.map((item) => {
-                            const Icon = item.icon;
-                            const active = location.pathname === item.to;
-                            return (
+                            {allowedModules.orders && (
                               <DropdownItem
-                                key={item.to}
-                                onClick={() => navigate(item.to)}
+                                onClick={() => navigate("/dashboard/kitchen")}
+                                className="!w-auto !min-h-[48px] !px-3 !py-1.5 bg-[var(--color-surface-dark)] border border-[var(--color-border)]/40"
                               >
                                 <div
-                                  className={`flex items-center justify-between w-full transition ${
-                                    active
-                                      ? "text-[var(--color-brand)] font-bold"
-                                      : "text-[var(--color-text-inverse)] hover:text-[var(--color-brand)]"
-                                  }`}
+                                  title="Comandas activas hoy en cocina (KDS)"
+                                  className="flex items-center gap-1.5 text-caption text-[var(--color-text-inverse)]"
                                 >
-                                  <div className="flex items-center gap-3">
-                                    <Icon
-                                      size={17}
-                                      className="text-[var(--color-brand)] shrink-0"
-                                    />
-                                    <span>{item.fullLabel}</span>
-                                  </div>
-                                  {active && (
-                                    <span className="w-2 h-2 rounded-full bg-[var(--color-brand)]" />
-                                  )}
+                                  <ChefHat className="w-4 h-4 text-[var(--color-brand)] shrink-0" />
+                                  <strong className="text-[var(--color-brand)]">
+                                    {trendingMeta.activeKitchenOrders}
+                                  </strong>
+                                  <span className="text-[var(--color-text-muted)]">KDS</span>
                                 </div>
                               </DropdownItem>
-                            );
-                          })}
-                        </div>
+                            )}
 
-                        {/* 4. Pie: Cerrar sesión */}
-                        <div className="pt-1">
-                          <DropdownItem onClick={handleLoginRedirect}>
-                            <div className="flex items-center gap-3 w-full text-left text-[var(--color-error)] hover:opacity-80 font-semibold transition cursor-pointer">
-                              <LogOut size={17} className="shrink-0" />
+                            {allowedModules.dishes && trendingMeta.lowStockDishes > 0 && (
+                              <DropdownItem
+                                onClick={() => navigate("/dashboard/dishList")}
+                                className="!w-auto !min-h-[48px] !px-3 !py-1.5 bg-[var(--color-warning)]/10 border border-[var(--color-warning)]/40"
+                              >
+                                <div
+                                  title="Platillos con stock bajo (<= 5 unidades)"
+                                  className="flex items-center gap-1.5 text-caption text-[var(--color-warning)] font-bold"
+                                >
+                                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                                  <span>{trendingMeta.lowStockDishes}</span>
+                                </div>
+                              </DropdownItem>
+                            )}
+                          </div>
+
+                          <DropdownItem
+                            onClick={handleLoginRedirect}
+                            className="!w-auto !min-h-[48px] !px-3 !py-1.5 hover:!bg-[var(--color-error)]/10"
+                          >
+                            <div className="flex items-center gap-2 text-small text-[var(--color-error)] font-semibold transition">
+                              <LogOut size={16} className="shrink-0" />
                               <span>Cerrar sesión</span>
                             </div>
                           </DropdownItem>

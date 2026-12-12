@@ -99,6 +99,79 @@ export const dishService = {
         return dishes.map(mapDishFromDb);
     },
 
+    async getTrendingDishes({ limit = 3, days = 30 } = {}) {
+        const safeLimit = Math.min(10, Math.max(1, Number(limit) || 3));
+        const safeDays = Math.min(365, Math.max(1, Number(days) || 30));
+
+        const [rawDishes, paidResult, activeKitchenOrders] = await Promise.all([
+            dishRepository.findAll(),
+            dishRepository.findPaidOrdersForTrending(safeDays),
+            dishRepository.countActiveKitchenOrdersToday(),
+        ]);
+
+        const soldCounts = new Map();
+        for (const ord of paidResult.rows) {
+            const entries = String(ord.dish_id || "")
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean);
+
+            for (const entry of entries) {
+                const match = entry.match(/^(\d+)x\s+(.+)$/i);
+                const qty = match
+                    ? Number(match[1])
+                    : entries.length === 1
+                    ? Math.max(1, Number(ord.quantity) || 1)
+                    : 1;
+                const nameKey = (match ? match[2] : entry).trim().toLowerCase();
+                if (!nameKey) continue;
+                soldCounts.set(nameKey, (soldCounts.get(nameKey) || 0) + qty);
+            }
+        }
+
+        const seenNames = new Set();
+        const activeMapped = rawDishes
+            .map(mapDishFromDb)
+            .filter((d) => {
+                const key = String(d.dishName || "").trim().toLowerCase();
+                if (!d.isActive || !key || seenNames.has(key)) return false;
+                seenNames.add(key);
+                return true;
+            });
+
+        const lowStockDishes = activeMapped.filter(
+            (d) => Number(d.effectiveStock ?? d.dishStock ?? 0) <= 5
+        ).length;
+
+        const ranked = activeMapped
+            .map((dish) => {
+                const key = String(dish.dishName || "").trim().toLowerCase();
+                const soldCount = soldCounts.get(key) || 0;
+                return {
+                    ...dish,
+                    soldCount,
+                    isRealTrend: soldCount > 0,
+                };
+            })
+            .sort((a, b) => {
+                if (b.soldCount !== a.soldCount) return b.soldCount - a.soldCount;
+                const availA = Number(a.effectiveStock ?? 0) > 0 ? 1 : 0;
+                const availB = Number(b.effectiveStock ?? 0) > 0 ? 1 : 0;
+                if (availB !== availA) return availB - availA;
+                return Number(b.price || 0) - Number(a.price || 0);
+            });
+
+        return {
+            dishes: ranked.slice(0, safeLimit),
+            meta: {
+                days: paidResult.scopeDays,
+                paidOrdersAnalyzed: paidResult.rows.length,
+                activeKitchenOrders,
+                lowStockDishes,
+            },
+        };
+    },
+
     async getDishById(id) {
         const dish = await dishRepository.findById(id);
         if (!dish) {
