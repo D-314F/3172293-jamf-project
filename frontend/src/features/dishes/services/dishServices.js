@@ -140,3 +140,18 @@ export async function createDish(dishData) {
 
   return response.json();
 }
+
+// Obtener platillos en tendencia según órdenes pagadas reales (GET /api/dishes/trending)
+export async function getTrendingDishes({ limit = 3, days = 30 } = {}) {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    days: String(days),
+  });
+  const response = await fetch(`${DISHES_URL}/trending?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, "Error al consultar tendencias del menú")
+    );
+  }
+  return response.json();
+}

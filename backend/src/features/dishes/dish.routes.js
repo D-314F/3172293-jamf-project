@@ -10,6 +10,9 @@ const router = Router();
 // GET /api/dishes -> Lectura pública de la carta gastronómica
 router.get("/", dishController.getAll);
 
+// GET /api/dishes/trending -> Platillos más vendidos según órdenes pagadas
+router.get("/trending", dishController.getTrending);
+
 // POST /api/dishes -> Crear platillo (Protegido por JWT + permiso + esquema Joi)
 router.post(
     "/",
