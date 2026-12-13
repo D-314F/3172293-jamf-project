@@ -4,6 +4,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft, KeyRound, ShieldAlert } from "lucide-react";
 import { Input, Button } from "@/shared";
 import { resetPasswordSchema } from "../schemas/resetPasswordSchema";
+import { resetPassword } from "../services/authService";
 import {
   showSuccessAlert,
   showUserErrorAlert,
@@ -18,10 +19,17 @@ export default function ResetPasswordForm() {
     confirmPassword: "",
   });
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
 
   if (sessionStorage.getItem("token")) {
     return <Navigate to="/dashboard/home" replace />;
+  }
+
+  const recoveryEmail = sessionStorage.getItem("recoveryEmail") || "";
+  const recoveryPin = sessionStorage.getItem("recoveryPin") || "";
+  if (!recoveryEmail || !recoveryPin) {
+    return <Navigate to="/forgot-password" replace />;
   }
 
   const handleChange = (e) => {
@@ -54,13 +62,20 @@ export default function ResetPasswordForm() {
     setErrors({});
 
     try {
+      setSubmitting(true);
+      await resetPassword({
+        email: recoveryEmail,
+        code: recoveryPin,
+        newPassword: result.data.password,
+      });
+
       sessionStorage.removeItem("recoveryEmail");
       sessionStorage.removeItem("recoveryPin");
 
       await showSuccessAlert({
         title: "Contraseña actualizada",
-        text: "Tu contraseña ha sido restablecida correctamente. Redirigiendo...",
-        timer: 2000,
+        text: "Tu contraseña ha sido restablecida correctamente. Ya puedes iniciar sesión.",
+        timer: 2200,
       });
 
       navigate("/login", { replace: true });
@@ -69,8 +84,12 @@ export default function ResetPasswordForm() {
 
       await showUserErrorAlert({
         title: "Error al guardar",
-        text: "No se pudo actualizar la contraseña. Por favor, intenta de nuevo.",
+        text:
+          error.message ||
+          "No se pudo actualizar la contraseña. Por favor, intenta de nuevo.",
       });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -154,10 +173,11 @@ export default function ResetPasswordForm() {
             type="submit"
             variant="primary"
             size="md"
+            disabled={submitting}
             className="w-full min-h-[48px] mt-1 flex items-center justify-center gap-2"
           >
             <KeyRound className="w-4 h-4" />
-            Guardar nueva contraseña
+            {submitting ? "Guardando..." : "Guardar nueva contraseña"}
           </Button>
         </form>
       </div>

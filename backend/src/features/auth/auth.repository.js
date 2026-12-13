@@ -98,4 +98,71 @@ export const authRepository = {
         ]);
         return result.rows[0];
     },
+
+    // Invalida códigos anteriores y crea un nuevo código OTP con expiración
+    async createPasswordResetCode(userId, codeHash, ttlMinutes = 10) {
+        await pool.query(
+            `UPDATE password_reset_codes
+             SET used_at = NOW()
+             WHERE user_id = $1 AND used_at IS NULL`,
+            [userId]
+        );
+
+        const result = await pool.query(
+            `INSERT INTO password_reset_codes (user_id, code_hash, expires_at)
+             VALUES ($1, $2, NOW() + ($3 || ' minutes')::INTERVAL)
+             RETURNING id, expires_at`,
+            [userId, codeHash, ttlMinutes]
+        );
+        return result.rows[0];
+    },
+
+    // Busca el código OTP activo (no usado y vigente) más reciente del usuario
+    async findLatestActiveResetCode(userId) {
+        const result = await pool.query(
+            `SELECT id, user_id, code_hash, expires_at, attempts, used_at
+             FROM password_reset_codes
+             WHERE user_id = $1
+               AND used_at IS NULL
+               AND expires_at > NOW()
+             ORDER BY created_at DESC
+             LIMIT 1`,
+            [userId]
+        );
+        return result.rows[0] || null;
+    },
+
+    async incrementResetCodeAttempts(codeId) {
+        const result = await pool.query(
+            `UPDATE password_reset_codes
+             SET attempts = attempts + 1,
+                 used_at = CASE WHEN attempts + 1 >= 5 THEN NOW() ELSE used_at END
+             WHERE id = $1
+             RETURNING attempts, used_at`,
+            [codeId]
+        );
+        return result.rows[0];
+    },
+
+    async markResetCodeUsed(codeId) {
+        await pool.query(
+            `UPDATE password_reset_codes
+             SET used_at = NOW()
+             WHERE id = $1`,
+            [codeId]
+        );
+    },
+
+    // Actualiza la contraseña y limpia cualquier bloqueo temporal previo
+    async updatePasswordAndUnlock(userId, passwordHash) {
+        await pool.query(
+            `UPDATE users
+             SET user_password = $1,
+                 failed_attempts = 0,
+                 is_locked = FALSE,
+                 locked_until = NULL
+             WHERE id = $2`,
+            [passwordHash, userId]
+        );
+    },
 };

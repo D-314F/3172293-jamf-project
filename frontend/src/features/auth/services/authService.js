@@ -84,3 +84,52 @@ export async function updateProfile(profileData) {
 
     return data.profile;
 }
+
+export async function requestPasswordReset(email) {
+    const response = await fetch(`${AUTH_API_URL}/forgot-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+        const error = new Error(
+            data.error || "No se pudo enviar el código de recuperación"
+        );
+        error.code = data.code;
+        throw error;
+    }
+
+    return data;
+}
+
+export async function verifyResetCode({ email, code }) {
+    const response = await fetch(`${AUTH_API_URL}/verify-reset-code`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code }),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.error || "El código ingresado es incorrecto o ha expirado");
+    }
+
+    return data;
+}
+
+export async function resetPassword({ email, code, newPassword }) {
+    const response = await fetch(`${AUTH_API_URL}/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code, newPassword }),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.error || "No se pudo actualizar la contraseña");
+    }
+
+    return data;
+}

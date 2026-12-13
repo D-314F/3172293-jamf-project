@@ -7,6 +7,15 @@ const router = Router();
 // POST /api/auth/login
 router.post("/login", authController.login);
 
+// POST /api/auth/forgot-password
+router.post("/forgot-password", authController.forgotPassword);
+
+// POST /api/auth/verify-reset-code
+router.post("/verify-reset-code", authController.verifyResetCode);
+
+// POST /api/auth/reset-password
+router.post("/reset-password", authController.resetPassword);
+
 // GET /api/auth/profile
 router.get("/profile", authenticateToken, authController.getProfile);
 
