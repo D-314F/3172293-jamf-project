@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   UtensilsCrossed,
@@ -32,6 +32,7 @@ const CATEGORIES = [
 
 export default function ViewMenuPage() {
   const navigate = useNavigate();
+  const { id: routeDishId } = useParams();
   const [dishes, setDishes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -40,6 +41,13 @@ export default function ViewMenuPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDish, setSelectedDish] = useState(null);
   const [canCreateOrder, setCanCreateOrder] = useState(false);
+
+  const handleCloseModal = () => {
+    setSelectedDish(null);
+    if (routeDishId) {
+      navigate("/dashboard/menu", { replace: true });
+    }
+  };
 
   const handleRetryLoad = () => {
     setLoading(true);
@@ -95,6 +103,12 @@ export default function ViewMenuPage() {
     };
   }, [reloadTick]);
 
+  const activeDish = useMemo(() => {
+    if (selectedDish) return selectedDish;
+    if (!routeDishId || dishes.length === 0) return null;
+    return dishes.find((d) => String(d.id) === String(routeDishId)) || null;
+  }, [selectedDish, routeDishId, dishes]);
+
   const filteredItems = useMemo(() => {
     return dishes.filter((item) => {
       const categoryLabel = normalizeCategoryLabel(item.category || item.dishCategory);
@@ -111,29 +125,29 @@ export default function ViewMenuPage() {
   }, [dishes, activeCategory, searchQuery]);
 
   const selectedDishMeta = useMemo(() => {
-    if (!selectedDish) return null;
+    if (!activeDish) return null;
     const categoryLabel = normalizeCategoryLabel(
-      selectedDish.category || selectedDish.dishCategory
+      activeDish.category || activeDish.dishCategory
     );
     const stock = Number(
-      selectedDish.effectiveStock ??
-        selectedDish.stock ??
-        selectedDish.dishStock ??
+      activeDish.effectiveStock ??
+        activeDish.stock ??
+        activeDish.dishStock ??
         0
     );
     return {
-      name: selectedDish.dishName || selectedDish.nombre || "Platillo",
+      name: activeDish.dishName || activeDish.nombre || "Platillo",
       description:
-        selectedDish.description ||
-        selectedDish.descripcion ||
+        activeDish.description ||
+        activeDish.descripcion ||
         "Preparación artesanal elaborada al momento por nuestra cocina.",
       categoryLabel,
       stock,
-      priceFormatted: formatCopPrice(selectedDish.price),
-      imageUrl: resolveDishImage(selectedDish),
-      inventoryName: selectedDish.inventoryName || null,
+      priceFormatted: formatCopPrice(activeDish.price),
+      imageUrl: resolveDishImage(activeDish),
+      inventoryName: activeDish.inventoryName || null,
     };
-  }, [selectedDish]);
+  }, [activeDish]);
 
   return (
     <div className="min-h-screen w-full px-4 sm:px-6 lg:px-10 py-6 sm:py-8">
@@ -293,7 +307,7 @@ export default function ViewMenuPage() {
       {/* Modal de Detalle Completo del Platillo (Vertical en mobile/tablet, Horizontal sin scroll en desktop) */}
       <Modal
         isOpen={Boolean(selectedDishMeta)}
-        onClose={() => setSelectedDish(null)}
+        onClose={handleCloseModal}
         title={selectedDishMeta?.name || "Detalle del platillo"}
         className="!max-w-lg lg:!max-w-3xl"
       >
@@ -401,7 +415,7 @@ export default function ViewMenuPage() {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => setSelectedDish(null)}
+                  onClick={handleCloseModal}
                   className="w-full sm:w-auto"
                 >
                   Cerrar

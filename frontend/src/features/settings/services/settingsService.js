@@ -18,6 +18,7 @@ export const DEFAULT_RESTAURANT_SETTINGS = {
   taxRate: 8,
   currencySymbol: "$",
   receiptFooter: "¡Gracias por su visita a JAMF!",
+  logoUrl: null,
   updatedBy: null,
   updatedAt: null,
 };

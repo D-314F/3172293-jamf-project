@@ -14,6 +14,7 @@ function mapRow(row) {
             taxRate: 8,
             currencySymbol: "$",
             receiptFooter: "¡Gracias por su visita a JAMF!",
+            logoUrl: null,
             updatedBy: null,
             updatedAt: null,
         };
@@ -31,6 +32,7 @@ function mapRow(row) {
         taxRate: Number(row.tax_rate ?? 8),
         currencySymbol: row.currency_symbol || "$",
         receiptFooter: row.receipt_footer,
+        logoUrl: row.logo_url || null,
         updatedBy: row.updated_by || null,
         updatedAt: row.updated_at || null,
     };
@@ -113,6 +115,11 @@ export const settingsService = {
             .trim()
             .slice(0, 180);
 
+        const logoUrl =
+            body.logoUrl !== undefined
+                ? String(body.logoUrl || "").trim().slice(0, 500) || null
+                : current.logoUrl;
+
         const updated = await settingsRepository.updateSettings({
             restaurantName,
             tagline,
@@ -125,6 +132,7 @@ export const settingsService = {
             taxRate,
             currencySymbol,
             receiptFooter,
+            logoUrl,
             updatedBy,
         });
 
