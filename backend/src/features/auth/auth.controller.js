@@ -45,4 +45,46 @@ export const authController = {
             res.status(status).json({ error: err.message });
         }
     },
+
+    async forgotPassword(req, res) {
+        try {
+            const result = await authService.requestPasswordReset(req.body);
+            res.status(200).json({
+                message: "Código PIN de 6 dígitos enviado a tu correo electrónico.",
+                ...result,
+            });
+        } catch (err) {
+            const status = err.statusCode || 500;
+            res.status(status).json({
+                error: err.message,
+                code: err.code || "FORGOT_PASSWORD_ERROR",
+            });
+        }
+    },
+
+    async verifyResetCode(req, res) {
+        try {
+            const result = await authService.verifyPasswordResetCode(req.body);
+            res.status(200).json({
+                message: "Código PIN verificado correctamente.",
+                ...result,
+            });
+        } catch (err) {
+            const status = err.statusCode || 400;
+            res.status(status).json({ error: err.message });
+        }
+    },
+
+    async resetPassword(req, res) {
+        try {
+            const result = await authService.resetPasswordWithCode(req.body);
+            res.status(200).json({
+                message: "Contraseña restablecida correctamente.",
+                ...result,
+            });
+        } catch (err) {
+            const status = err.statusCode || 400;
+            res.status(status).json({ error: err.message });
+        }
+    },
 };

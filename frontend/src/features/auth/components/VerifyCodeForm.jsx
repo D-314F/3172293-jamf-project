@@ -4,6 +4,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { Button } from "@/shared";
 import { verifyCodeSchema } from "../schemas/verifyCodeSchema";
+import { verifyResetCode, requestPasswordReset } from "../services/authService";
 import {
   showSuccessAlert,
   showUserErrorAlert,
@@ -19,12 +20,17 @@ export default function VerifyCodeForm() {
   const inputRefs = useRef([]);
   const [digits, setDigits] = useState(Array(PIN_LENGTH).fill(""));
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
 
   if (sessionStorage.getItem("token")) {
     return <Navigate to="/dashboard/home" replace />;
   }
 
   const recoveryEmail = sessionStorage.getItem("recoveryEmail") || "";
+  if (!recoveryEmail) {
+    return <Navigate to="/forgot-password" replace />;
+  }
 
   const updateDigits = (nextDigits) => {
     setDigits(nextDigits);
@@ -103,6 +109,8 @@ export default function VerifyCodeForm() {
     setErrors({});
 
     try {
+      setSubmitting(true);
+      await verifyResetCode({ email: recoveryEmail, code });
       sessionStorage.setItem("recoveryPin", code);
 
       await showSuccessAlert({
@@ -116,9 +124,33 @@ export default function VerifyCodeForm() {
       console.error("Error al verificar el código", error);
 
       await showUserErrorAlert({
-        title: "Error de verificación",
-        text: "El código ingresado es incorrecto o ha expirado.",
+        title: "Código inválido",
+        text:
+          error.message || "El código ingresado es incorrecto o ha expirado.",
       });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    try {
+      setResending(true);
+      await requestPasswordReset(recoveryEmail);
+      setDigits(Array(PIN_LENGTH).fill(""));
+      inputRefs.current[0]?.focus();
+      await showSuccessAlert({
+        title: "Nuevo código enviado",
+        text: `Enviamos un nuevo PIN de 6 dígitos a ${recoveryEmail}.`,
+        timer: 2400,
+      });
+    } catch (error) {
+      await showUserErrorAlert({
+        title: "Error al reenviar",
+        text: error.message || "No se pudo reenviar el código PIN.",
+      });
+    } finally {
+      setResending(false);
     }
   };
 
@@ -210,11 +242,21 @@ export default function VerifyCodeForm() {
             type="submit"
             variant="primary"
             size="md"
+            disabled={submitting || resending}
             className="w-full min-h-[48px] mt-1 flex items-center justify-center gap-2"
           >
             <ShieldCheck className="w-4 h-4" />
-            Verificar código PIN
+            {submitting ? "Verificando..." : "Verificar código PIN"}
           </Button>
+
+          <button
+            type="button"
+            disabled={resending || submitting}
+            onClick={handleResendCode}
+            className="text-medium text-[var(--color-brand)] hover:underline font-semibold min-h-[48px] px-3 cursor-pointer disabled:opacity-50"
+          >
+            {resending ? "Reenviando código..." : "¿No te llegó? Reenviar código PIN"}
+          </button>
         </form>
       </div>
     </div>

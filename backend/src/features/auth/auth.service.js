@@ -1,10 +1,17 @@
+import crypto from "crypto";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { authRepository } from "./auth.repository.js";
+import { settingsRepository } from "../settings/settings.repository.js";
+import { mailService } from "../../shared/services/mail.service.js";
 
 // Tiempo de bloqueo: exactamente 10 minutos (600 segundos)
 // TIP PARA SUSTENTACIÓN: Puedes cambiar el 10 por 1 para que el instructor lo vea en vivo rápido
 const LOCK_TIME_MINUTES = 10;
+const RESET_CODE_TTL_MINUTES = 10;
+const MAX_RESET_CODE_ATTEMPTS = 5;
+const STRONG_PASSWORD_REGEX =
+    /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{10,}$/;
 
 export const authService = {
     async login({ email, password }) {
@@ -167,5 +174,153 @@ export const authService = {
         }
 
         return await this.getProfile(userId);
+    },
+
+    async requestPasswordReset({ email }) {
+        const cleanEmail = String(email ?? "").trim().toLowerCase();
+        if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+            const error = new Error("Por favor, ingresa un correo electrónico válido.");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        // Verifica que el correo pertenezca a un usuario registrado en ESTE restaurante
+        const user = await authRepository.findByEmail(cleanEmail);
+        if (!user) {
+            const error = new Error(
+                "Este correo no se encuentra registrado en este restaurante."
+            );
+            error.statusCode = 404;
+            error.code = "EMAIL_NOT_REGISTERED";
+            throw error;
+        }
+
+        if (!user.is_active) {
+            const error = new Error(
+                "Tu cuenta se encuentra inactiva. Contacta al administrador del restaurante."
+            );
+            error.statusCode = 403;
+            error.code = "ACCOUNT_INACTIVE";
+            throw error;
+        }
+
+        const pin = String(crypto.randomInt(100000, 1000000));
+        const codeHash = await bcrypt.hash(pin, 10);
+
+        const settings = await settingsRepository.getSettings().catch(() => null);
+        const restaurantName = settings?.restaurant_name || "JAMF";
+
+        const created = await authRepository.createPasswordResetCode(
+            user.id,
+            codeHash,
+            RESET_CODE_TTL_MINUTES
+        );
+
+        try {
+            await mailService.sendPasswordResetCode({
+                to: user.user_email,
+                userName: user.user_name,
+                pin,
+                restaurantName,
+                expiresMinutes: RESET_CODE_TTL_MINUTES,
+            });
+        } catch (mailError) {
+            // Si el envío SMTP falla, invalida el código recién creado para no dejar códigos huérfanos
+            await authRepository.markResetCodeUsed(created.id).catch(() => {});
+            throw mailError;
+        }
+
+        return {
+            email: user.user_email,
+            expiresMinutes: RESET_CODE_TTL_MINUTES,
+        };
+    },
+
+    async verifyPasswordResetCode({ email, code }) {
+        const cleanEmail = String(email ?? "").trim().toLowerCase();
+        const cleanCode = String(code ?? "").trim();
+
+        if (!cleanEmail || !/^\d{6}$/.test(cleanCode)) {
+            const error = new Error(
+                "Debes ingresar un correo válido y el código PIN de 6 dígitos."
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const user = await authRepository.findByEmail(cleanEmail);
+        if (!user || !user.is_active) {
+            const error = new Error("El código ingresado es incorrecto o ha expirado.");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const record = await authRepository.findLatestActiveResetCode(user.id);
+        if (!record) {
+            const error = new Error(
+                "El código ha expirado o ya fue utilizado. Solicita uno nuevo."
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const isValid = await bcrypt.compare(cleanCode, record.code_hash);
+        if (!isValid) {
+            const updated = await authRepository.incrementResetCodeAttempts(record.id);
+            const remaining = Math.max(0, MAX_RESET_CODE_ATTEMPTS - (updated?.attempts || 0));
+            const error = new Error(
+                remaining > 0
+                    ? `Código PIN incorrecto. Te quedan ${remaining} intento(s).`
+                    : "Superaste el máximo de intentos. Solicita un nuevo código PIN."
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+
+        return { valid: true };
+    },
+
+    async resetPasswordWithCode({ email, code, newPassword }) {
+        const cleanEmail = String(email ?? "").trim().toLowerCase();
+        const cleanCode = String(code ?? "").trim();
+        const password = String(newPassword ?? "");
+
+        if (!STRONG_PASSWORD_REGEX.test(password)) {
+            const error = new Error(
+                "La nueva contraseña debe tener mínimo 10 caracteres, mayúscula, minúscula, número y símbolo."
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const user = await authRepository.findByEmail(cleanEmail);
+        if (!user || !user.is_active) {
+            const error = new Error("El código ingresado es incorrecto o ha expirado.");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const record = await authRepository.findLatestActiveResetCode(user.id);
+        if (!record) {
+            const error = new Error(
+                "El código ha expirado o ya fue utilizado. Solicita uno nuevo."
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const isValid = await bcrypt.compare(cleanCode, record.code_hash);
+        if (!isValid) {
+            await authRepository.incrementResetCodeAttempts(record.id);
+            const error = new Error("El código PIN ingresado no es válido.");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const passwordHash = await bcrypt.hash(password, 10);
+        await authRepository.updatePasswordAndUnlock(user.id, passwordHash);
+        await authRepository.markResetCodeUsed(record.id);
+
+        return { reset: true };
     },
 };

@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft, Mail } from "lucide-react";
 import { Input, Button } from "@/shared";
 import { forgotPasswordSchema } from "../schemas/forgotPasswordSchema";
+import { requestPasswordReset } from "../services/authService";
 import {
   showSuccessAlert,
   showUserErrorAlert,
@@ -15,6 +16,7 @@ import logo from "@/assets/images/1-logo.png";
 export default function ForgotPasswordForm() {
   const navigate = useNavigate();
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     email: "",
   });
@@ -53,12 +55,15 @@ export default function ForgotPasswordForm() {
     setErrors({});
 
     try {
-      sessionStorage.setItem("recoveryEmail", result.data.email.trim());
+      setSubmitting(true);
+      const cleanEmail = result.data.email.trim();
+      await requestPasswordReset(cleanEmail);
+      sessionStorage.setItem("recoveryEmail", cleanEmail);
 
       await showSuccessAlert({
         title: "Código enviado",
-        text: "Se ha enviado el código de 6 dígitos a tu correo electrónico.",
-        timer: 2000,
+        text: `Enviamos un código PIN de 6 dígitos a ${cleanEmail}. Revisa tu bandeja de entrada o spam.`,
+        timer: 2600,
       });
 
       navigate("/verify-code");
@@ -66,9 +71,13 @@ export default function ForgotPasswordForm() {
       console.error("Error al enviar código de recuperación", error);
 
       await showUserErrorAlert({
-        title: "Error de envío",
-        text: "No se pudo enviar el código de recuperación. Por favor intenta de nuevo.",
+        title: "No se pudo enviar el código",
+        text:
+          error.message ||
+          "No se pudo enviar el código de recuperación. Por favor intenta de nuevo.",
       });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -133,10 +142,11 @@ export default function ForgotPasswordForm() {
             type="submit"
             variant="primary"
             size="md"
+            disabled={submitting}
             className="w-full min-h-[48px] mt-1 flex items-center justify-center gap-2"
           >
             <Mail className="w-4 h-4" />
-            Enviar código de recuperación
+            {submitting ? "Verificando y enviando..." : "Enviar código de recuperación"}
           </Button>
 
           <div className="w-full text-center text-medium pt-3 border-t border-[var(--color-brand)]/20">
