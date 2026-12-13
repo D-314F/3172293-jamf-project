@@ -5,7 +5,7 @@ import multer from "multer";
 
 export const UPLOADS_ROOT = path.resolve("uploads");
 export const TEMP_DIR = path.join(UPLOADS_ROOT, "temp");
-export const ALLOWED_FOLDERS = new Set(["users", "products", "providers"]);
+export const ALLOWED_FOLDERS = new Set(["users", "products", "providers", "floors"]);
 
 const ALLOWED_MIME_TYPES = new Map([
     ["image/jpeg", ".jpg"],
@@ -16,7 +16,7 @@ const ALLOWED_MIME_TYPES = new Map([
 ]);
 
 // Garantiza que las carpetas base existan incluso en entornos recién clonados
-for (const dir of [UPLOADS_ROOT, TEMP_DIR, path.join(UPLOADS_ROOT, "users"), path.join(UPLOADS_ROOT, "products"), path.join(UPLOADS_ROOT, "providers")]) {
+for (const dir of [UPLOADS_ROOT, TEMP_DIR, path.join(UPLOADS_ROOT, "users"), path.join(UPLOADS_ROOT, "products"), path.join(UPLOADS_ROOT, "providers"), path.join(UPLOADS_ROOT, "floors")]) {
     fs.mkdirSync(dir, { recursive: true });
 }
 

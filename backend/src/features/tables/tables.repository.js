@@ -23,6 +23,9 @@ export const tablesRepository = {
                 ALTER TABLE public.restaurant_floors
                     ADD COLUMN IF NOT EXISTS layout_mode VARCHAR(20) NOT NULL DEFAULT 'horizontal';
 
+                ALTER TABLE public.restaurant_floors
+                    ADD COLUMN IF NOT EXISTS background_image_url TEXT;
+
                 CREATE TABLE IF NOT EXISTS public.restaurant_tables (
                     id SERIAL PRIMARY KEY,
                     table_number INTEGER NOT NULL UNIQUE,
@@ -84,7 +87,7 @@ export const tablesRepository = {
     async findAllFloors() {
         await this.ensureSchema();
         const res = await pool.query(
-            `SELECT id, floor_number, floor_name, prefix, layout_mode, is_active
+            `SELECT id, floor_number, floor_name, prefix, layout_mode, background_image_url, is_active
              FROM public.restaurant_floors
              WHERE is_active = TRUE
              ORDER BY floor_number ASC`
@@ -139,7 +142,7 @@ export const tablesRepository = {
         const res = await pool.query(
             `INSERT INTO public.restaurant_floors (floor_number, floor_name, prefix, layout_mode, is_active)
              VALUES ($1, $2, $3, $4, TRUE)
-             RETURNING id, floor_number, floor_name, prefix, layout_mode, is_active`,
+             RETURNING id, floor_number, floor_name, prefix, layout_mode, background_image_url, is_active`,
             [
                 nextFloorNum,
                 finalName,
@@ -150,7 +153,7 @@ export const tablesRepository = {
         return res.rows[0];
     },
 
-    async updateFloor(id, { floorName, layoutMode }) {
+    async updateFloor(id, { floorName, layoutMode, backgroundImageUrl }) {
         await this.ensureSchema();
         const safeLayout =
             layoutMode && VALID_LAYOUT_MODES.includes(layoutMode)
@@ -159,14 +162,19 @@ export const tablesRepository = {
         const cleanName = floorName
             ? String(floorName).trim().slice(0, 60)
             : null;
+        const hasBgUpdate = backgroundImageUrl !== undefined;
+        const cleanBg = hasBgUpdate
+            ? String(backgroundImageUrl || "").trim() || null
+            : null;
 
         const res = await pool.query(
             `UPDATE public.restaurant_floors
              SET floor_name = COALESCE($1, floor_name),
-                 layout_mode = COALESCE($2, layout_mode)
-             WHERE id = $3
-             RETURNING id, floor_number, floor_name, prefix, layout_mode, is_active`,
-            [cleanName, safeLayout, Number(id)]
+                 layout_mode = COALESCE($2, layout_mode),
+                 background_image_url = CASE WHEN $3 THEN $4 ELSE background_image_url END
+             WHERE id = $5
+             RETURNING id, floor_number, floor_name, prefix, layout_mode, background_image_url, is_active`,
+            [cleanName, safeLayout, hasBgUpdate, cleanBg, Number(id)]
         );
         return res.rows[0];
     },

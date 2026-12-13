@@ -331,6 +331,13 @@ export default function Navbar() {
       icon: ShieldCheck,
     },
     isAdmin && {
+      label: "Mesas",
+      fullLabel: "Gestionar Mesas y Pisos",
+      description: "Planos 2D, pisos y capacidad",
+      to: "/dashboard/tables",
+      icon: LayoutGrid,
+    },
+    isAdmin && {
       label: "Negocio",
       fullLabel: "Configuración del Negocio",
       description: "Marca blanca, NIT y tirilla 80mm",
@@ -364,6 +371,7 @@ export default function Navbar() {
     location.pathname.startsWith("/dashboard/permissions") ||
     location.pathname.startsWith("/dashboard/kitchen") ||
     location.pathname.startsWith("/dashboard/cash-register") ||
+    location.pathname.startsWith("/dashboard/tables") ||
     location.pathname.startsWith("/dashboard/settings");
 
   return (
