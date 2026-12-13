@@ -13,8 +13,11 @@ import {
   RectangleHorizontal,
   Square,
   RectangleVertical,
+  ImagePlus,
+  LayoutGrid,
+  Map as MapIcon,
 } from "lucide-react";
-import { IconButton } from "@/shared";
+import { IconButton, resolveMediaUrl, resolveUploadedImageUrl } from "@/shared";
 import {
   showConfirmDeleteAlert,
   showSuccessAlert,
@@ -208,6 +211,7 @@ export default function TableFloorMap({
   selectedTableNumber,
   occupiedTables = {},
   canEditLayout = false,
+  initialCompact = true,
   onSelectTable,
   onFloorsAndTablesChange,
 }) {
@@ -215,12 +219,18 @@ export default function TableFloorMap({
     () => floors[0]?.id || 1
   );
   // Modo compacto para ahorrar scroll en tablet durante la toma de pedidos
-  const [compactTabletView, setCompactTabletView] = useState(true);
+  const [compactTabletView, setCompactTabletView] = useState(initialCompact);
+  // En móvil (< 640px) las tarjetas grandes son mucho más cómodas para el pulgar que un mapa diminuto
+  const [viewMode, setViewMode] = useState(() =>
+    typeof window !== "undefined" && window.innerWidth < 640 ? "cards" : "map"
+  );
   const [isEditMode, setIsEditMode] = useState(false);
   const [draftFloors, setDraftFloors] = useState([]);
   const [draftTables, setDraftTables] = useState([]);
   const [draggingId, setDraggingId] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [uploadingBg, setUploadingBg] = useState(false);
+  const bgFileInputRef = useRef(null);
 
   // Panel inline para agregar nueva mesa
   const [showAddTableForm, setShowAddTableForm] = useState(false);
@@ -605,7 +615,80 @@ export default function TableFloorMap({
     }
   };
 
-  // 6. Arrastre táctil y con cursor (Pointer Events) dentro del mapa
+  // 6. Subir o quitar plano 2D de fondo para el piso actual (solo en Modo Edición)
+  const handleUploadFloorBackground = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !currentFloor) return;
+
+    try {
+      setUploadingBg(true);
+      const uploadedUrl = await resolveUploadedImageUrl(file, "floors");
+      if (!uploadedUrl) {
+        throw new Error("No se pudo obtener la URL del plano subido.");
+      }
+      const res = await updateRestaurantFloor(currentFloor.id, {
+        backgroundImageUrl: uploadedUrl,
+      });
+      const updatedFloor = res.floor || {
+        ...currentFloor,
+        backgroundImageUrl: uploadedUrl,
+      };
+      const nextFloors = floors.map((f) =>
+        Number(f.id) === Number(currentFloor.id) ? updatedFloor : f
+      );
+      onFloorsAndTablesChange?.(nextFloors, tables);
+      setDraftFloors((prev) =>
+        prev.map((f) =>
+          Number(f.id) === Number(currentFloor.id) ? updatedFloor : f
+        )
+      );
+      await showSuccessAlert({
+        title: "Plano de fondo cargado",
+        text: `Se aplicó el plano arquitectónico a "${currentFloor.floorName}". Ahora puedes arrastrar las mesas encima.`,
+        timer: 1800,
+      });
+    } catch (err) {
+      showUserErrorAlert({
+        title: "Error al cargar plano",
+        text: err.message || "Verifica que sea una imagen PNG, JPG o WEBP (máx. 5 MB).",
+      });
+    } finally {
+      setUploadingBg(false);
+    }
+  };
+
+  const handleRemoveFloorBackground = async () => {
+    if (!currentFloor?.backgroundImageUrl) return;
+    try {
+      setUploadingBg(true);
+      const res = await updateRestaurantFloor(currentFloor.id, {
+        backgroundImageUrl: "",
+      });
+      const updatedFloor = res.floor || {
+        ...currentFloor,
+        backgroundImageUrl: null,
+      };
+      const nextFloors = floors.map((f) =>
+        Number(f.id) === Number(currentFloor.id) ? updatedFloor : f
+      );
+      onFloorsAndTablesChange?.(nextFloors, tables);
+      setDraftFloors((prev) =>
+        prev.map((f) =>
+          Number(f.id) === Number(currentFloor.id) ? updatedFloor : f
+        )
+      );
+    } catch (err) {
+      showUserErrorAlert({
+        title: "Error al quitar fondo",
+        text: err.message,
+      });
+    } finally {
+      setUploadingBg(false);
+    }
+  };
+
+  // 7. Arrastre táctil y con cursor (Pointer Events) dentro del mapa
   const handlePointerDownTable = (e, table) => {
     if (!isEditMode || !canvasRef.current) return;
     e.preventDefault();
@@ -764,6 +847,38 @@ export default function TableFloorMap({
                 Editar nombre
               </button>
 
+              {/* Botón Cargar / Quitar Plano de Fondo 2D del piso actual */}
+              <input
+                ref={bgFileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleUploadFloorBackground}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={uploadingBg}
+                onClick={() => bgFileInputRef.current?.click()}
+                className="min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-bold bg-[var(--color-surface-darker)] text-[var(--color-text-inverse)] border border-[var(--color-border)] hover:border-[var(--color-brand)] hover:text-[var(--color-brand)] flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
+                title="Subir una imagen de plano 2D del restaurante como fondo de este piso"
+              >
+                <ImagePlus className="w-3.5 h-3.5 text-[var(--color-brand)]" />
+                {uploadingBg ? "Subiendo..." : currentFloor?.backgroundImageUrl ? "Cambiar fondo" : "Cargar fondo"}
+              </button>
+
+              {currentFloor?.backgroundImageUrl && (
+                <button
+                  type="button"
+                  disabled={uploadingBg}
+                  onClick={handleRemoveFloorBackground}
+                  className="min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-semibold bg-[var(--color-surface-darker)] text-[var(--color-text-muted)] border border-[var(--color-border)] hover:text-[var(--color-error)] hover:border-[var(--color-error)]/40 flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
+                  title="Quitar imagen de plano de fondo de este piso"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Quitar fondo
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -810,17 +925,47 @@ export default function TableFloorMap({
             </div>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={() => setCompactTabletView((v) => !v)}
-                className="min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-[var(--color-surface-darker)] text-[var(--color-text-muted)] border border-[var(--color-border)] hover:text-[var(--color-text-inverse)] inline-flex items-center gap-1.5 cursor-pointer"
-                title="Alternar altura compacta para ahorrar scroll en tablet"
-              >
-                <Maximize2 className="w-3 h-3 text-[var(--color-brand)]" />
-                <span>
-                  {compactTabletView ? "Vista: Compacta (Tablet)" : "Vista: Completa"}
-                </span>
-              </button>
+              {/* Selector de vista: Tarjetas grandes (ideal móvil) vs Mapa 2D */}
+              <div className="inline-flex items-center bg-[var(--color-surface-darker)] p-0.5 rounded-xl border border-[var(--color-border)]">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("cards")}
+                  className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
+                    viewMode === "cards"
+                      ? "bg-[var(--color-brand)] text-[var(--color-text-primary)] shadow"
+                      : "text-[var(--color-text-muted)] hover:text-[var(--color-text-inverse)]"
+                  }`}
+                >
+                  <LayoutGrid className="w-3 h-3" />
+                  <span>Tarjetas</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("map")}
+                  className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
+                    viewMode === "map"
+                      ? "bg-[var(--color-brand)] text-[var(--color-text-primary)] shadow"
+                      : "text-[var(--color-text-muted)] hover:text-[var(--color-text-inverse)]"
+                  }`}
+                >
+                  <MapIcon className="w-3 h-3" />
+                  <span>Mapa 2D</span>
+                </button>
+              </div>
+
+              {viewMode === "map" && (
+                <button
+                  type="button"
+                  onClick={() => setCompactTabletView((v) => !v)}
+                  className="hidden sm:inline-flex min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-[var(--color-surface-darker)] text-[var(--color-text-muted)] border border-[var(--color-border)] hover:text-[var(--color-text-inverse)] items-center gap-1.5 cursor-pointer"
+                  title="Alternar altura compacta para ahorrar scroll en tablet"
+                >
+                  <Maximize2 className="w-3 h-3 text-[var(--color-brand)]" />
+                  <span>
+                    {compactTabletView ? "Vista: Compacta" : "Vista: Completa"}
+                  </span>
+                </button>
+              )}
 
               <div className="flex items-center gap-2.5 text-[11px] text-[var(--color-text-muted)]">
                 <span className="flex items-center gap-1">
@@ -1008,8 +1153,67 @@ export default function TableFloorMap({
         </form>
       )}
 
-      {/* Contenedor Principal: Mapa 2D del Piso (con la proporción arquitectónica propia del piso) + Columna lateral con Lápiz y '+' */}
+      {/* Contenedor Principal: Tarjetas Grandes (móvil/lista) o Mapa 2D con Plano de Fondo + Acciones Admin */}
       <div className="flex items-stretch gap-2">
+        {!isEditMode && viewMode === "cards" ? (
+          <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+            {floorTables.length === 0 ? (
+              <div className="col-span-full py-8 text-center rounded-2xl bg-[var(--color-surface-darker)]/70 border border-dashed border-[var(--color-border)] text-xs text-[var(--color-text-muted)]">
+                Este piso aún no tiene mesas registradas.
+              </div>
+            ) : (
+              floorTables.map((table) => {
+                const occupiedInfo = occupiedTables[Number(table.tableNumber)];
+                const isOccupied = Boolean(occupiedInfo);
+                const isSelected =
+                  Number(selectedTableNumber) === Number(table.tableNumber);
+                const capacity = Math.max(1, Number(table.capacity) || 4);
+
+                return (
+                  <button
+                    key={table.id}
+                    type="button"
+                    onClick={() => onSelectTable?.(table, occupiedInfo)}
+                    className={`min-h-[76px] p-3.5 rounded-2xl border text-left flex flex-col justify-between gap-2 transition active:scale-[0.98] cursor-pointer ${
+                      isSelected
+                        ? "bg-[var(--color-brand)] text-[var(--color-text-primary)] border-[var(--color-brand)] shadow-lg ring-2 ring-[var(--color-brand)]/40"
+                        : isOccupied
+                        ? "bg-[var(--color-brand-soft)]/15 text-[var(--color-text-inverse)] border-[var(--color-brand-soft)]/60"
+                        : "bg-[var(--color-surface-darker)] text-[var(--color-text-inverse)] border-[var(--color-border)] hover:border-[var(--color-brand)]/70"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <span className="text-base font-extrabold font-[var(--font-heading)] leading-none">
+                        {table.displayName || table.tableCode}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isSelected
+                            ? "bg-black/15 text-[var(--color-text-primary)]"
+                            : isOccupied
+                            ? "bg-[var(--color-brand-soft)]/25 text-[var(--color-brand-soft)]"
+                            : "bg-[var(--color-success)]/15 text-[var(--color-success)]"
+                        }`}
+                      >
+                        {isSelected ? "Activa" : isOccupied ? "Ocupada" : "Libre"}
+                      </span>
+                    </div>
+                    <div
+                      className={`flex items-center gap-1.5 text-caption font-semibold ${
+                        isSelected
+                          ? "text-[var(--color-text-primary)]/85"
+                          : "text-[var(--color-text-muted)]"
+                      }`}
+                    >
+                      <Users className="w-3.5 h-3.5 shrink-0" />
+                      <span>{capacity} sillas</span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        ) : (
         <div className="flex-1 bg-[var(--color-surface-dark)]/40 rounded-2xl p-1.5 flex items-center justify-center">
           <div
             ref={canvasRef}
@@ -1028,9 +1232,18 @@ export default function TableFloorMap({
                 : "border-[var(--color-border)]"
             }`}
           >
+            {/* Plano arquitectónico 2D de fondo opcional del piso */}
+            {currentFloor?.backgroundImageUrl && (
+              <img
+                src={resolveMediaUrl(currentFloor.backgroundImageUrl)}
+                alt={`Plano de fondo ${currentFloor.floorName}`}
+                className="absolute inset-0 w-full h-full object-contain opacity-30 pointer-events-none select-none"
+              />
+            )}
+
             {/* Etiqueta sutil de orientación del salón y su forma */}
-            <div className="absolute top-2 left-3 pointer-events-none flex items-center gap-2">
-              <span className="text-[10px] uppercase tracking-widest font-bold text-[var(--color-text-muted)]/60">
+            <div className="absolute top-2 left-3 pointer-events-none flex items-center gap-2 z-10">
+              <span className="text-[10px] uppercase tracking-widest font-bold text-[var(--color-text-muted)]/75 bg-[var(--color-surface-darker)]/70 px-2 py-0.5 rounded-md">
                 {currentFloor?.floorName || "Plano del Salón"} •{" "}
                 {currentFloorLayoutConfig.label}
               </span>
@@ -1073,6 +1286,7 @@ export default function TableFloorMap({
             )}
           </div>
         </div>
+        )}
 
         {/* Columna Lateral de Acciones Táctiles (48x48px MD3): SOLO visible para Administrador */}
         {canEditLayout && (

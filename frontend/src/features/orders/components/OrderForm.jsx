@@ -568,13 +568,22 @@ export default function OrderForm() {
         <div className="bg-[var(--color-background-inverse)] rounded-3xl border border-[var(--color-brand)]/60 p-3.5 sm:p-4 shadow-xl space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-caption uppercase tracking-wider font-bold text-[var(--color-brand)] font-[var(--font-heading)]">
-              1. Mapa del Salón — Selecciona la Mesa ({selectedTableLabel})
+              1. Selecciona la Mesa ({selectedTableLabel})
             </span>
-            <span className="text-caption text-[var(--color-text-muted)]">
-              {canEditTables
-                ? "Toca una mesa libre para asignarla o usa el lápiz para editar el plano"
-                : "Toca una mesa libre para asignarla a la comanda"}
-            </span>
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="text-caption text-[var(--color-text-muted)]">
+                Toca una mesa libre para asignarla a la comanda
+              </span>
+              {canEditTables && (
+                <button
+                  type="button"
+                  onClick={() => navigate("/dashboard/tables")}
+                  className="text-caption font-bold text-[var(--color-brand)] hover:underline cursor-pointer"
+                >
+                  Gestionar mesas y pisos →
+                </button>
+              )}
+            </div>
           </div>
 
           <TableFloorMap
@@ -582,7 +591,7 @@ export default function OrderForm() {
             tables={restaurantTables}
             selectedTableNumber={selectedTable}
             occupiedTables={occupiedTablesMap}
-            canEditLayout={canEditTables}
+            canEditLayout={false}
             onSelectTable={(tbl, occInfo) => {
               if (occInfo) {
                 showUserErrorAlert({

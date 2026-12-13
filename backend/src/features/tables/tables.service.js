@@ -25,6 +25,7 @@ function mapFloor(row) {
         floorName: row.floor_name,
         prefix: row.prefix,
         layoutMode: row.layout_mode || "horizontal",
+        backgroundImageUrl: row.background_image_url || null,
         isActive: row.is_active !== false,
     };
 }
@@ -55,6 +56,10 @@ export const tablesService = {
         const updated = await tablesRepository.updateFloor(id, {
             floorName: data.floorName || data.name,
             layoutMode: data.layoutMode || data.layout_mode,
+            backgroundImageUrl:
+                data.backgroundImageUrl !== undefined
+                    ? data.backgroundImageUrl
+                    : data.background_image_url,
         });
         if (!updated) {
             const err = new Error("El piso indicado no existe.");
