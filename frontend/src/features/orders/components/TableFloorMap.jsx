@@ -39,21 +39,21 @@ const FLOOR_LAYOUT_MODES = [
     label: "Salón Horizontal",
     shortLabel: "Horizontal",
     icon: RectangleHorizontal,
-    containerClass: "w-full h-[185px] sm:h-[210px]",
+    containerClass: "w-full h-[240px] sm:h-[340px] lg:h-[250px]",
   },
   {
     id: "square",
     label: "Salón Cuadrado",
     shortLabel: "Cuadrado",
     icon: Square,
-    containerClass: "w-full max-w-[680px] mx-auto h-[230px] sm:h-[260px]",
+    containerClass: "w-full max-w-[680px] mx-auto h-[260px] sm:h-[360px] lg:h-[290px]",
   },
   {
     id: "corridor",
     label: "Pasillo / Vertical",
     shortLabel: "Pasillo Vertical",
     icon: RectangleVertical,
-    containerClass: "w-full max-w-[460px] mx-auto h-[285px] sm:h-[325px]",
+    containerClass: "w-full max-w-[460px] mx-auto h-[300px] sm:h-[400px] lg:h-[340px]",
   },
 ];
 
@@ -267,10 +267,10 @@ export default function TableFloorMap({
     FLOOR_LAYOUT_MODES.find((m) => m.id === currentFloorLayoutId) ||
     FLOOR_LAYOUT_MODES[0];
 
-  // Si estamos en modo selección normal y el switch "Vista Compacta Tablet" está activo, reducimos un poco la altura para ahorrar scroll
+  // En tablet vertical (< lg) aprovechamos el alto disponible; en escritorio compacto ahorramos scroll
   const resolvedCanvasClass =
     !isEditMode && compactTabletView && currentFloorLayoutId === "horizontal"
-      ? "w-full h-[155px] sm:h-[175px]"
+      ? "w-full h-[220px] sm:h-[320px] lg:h-[195px]"
       : currentFloorLayoutConfig.containerClass;
 
   // Sugerencia automática por defecto para la siguiente mesa del piso (ej. A1, A2... o B1, B2...)
@@ -1240,14 +1240,6 @@ export default function TableFloorMap({
                 className="absolute inset-0 w-full h-full object-contain opacity-30 pointer-events-none select-none"
               />
             )}
-
-            {/* Etiqueta sutil de orientación del salón y su forma */}
-            <div className="absolute top-2 left-3 pointer-events-none flex items-center gap-2 z-10">
-              <span className="text-[10px] uppercase tracking-widest font-bold text-[var(--color-text-muted)]/75 bg-[var(--color-surface-darker)]/70 px-2 py-0.5 rounded-md">
-                {currentFloor?.floorName || "Plano del Salón"} •{" "}
-                {currentFloorLayoutConfig.label}
-              </span>
-            </div>
 
             {floorTables.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center px-4">

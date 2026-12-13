@@ -13,8 +13,11 @@ import {
   UserCheck,
   ChefHat,
   LayoutGrid,
+  ClipboardList,
+  ArrowRight,
 } from "lucide-react";
 import { Button, Card } from "@/shared";
+import { useRestaurantSettings } from "@/features/settings";
 import { PLATILLOS, TIPOS_SERVICIO } from "../data/ordersData";
 import {
   showSuccessAlert,
@@ -56,7 +59,9 @@ const FALLBACK_TABLES = [
 
 export default function OrderForm() {
   const navigate = useNavigate();
+  const restaurantSettings = useRestaurantSettings();
 
+  const [mobileStep, setMobileStep] = useState("table");
   const [categories, setCategories] = useState(["Todo el Menú"]);
   const [waiterOptions, setWaiterOptions] = useState([]);
   const [catalogDishes, setCatalogDishes] = useState([]);
@@ -71,8 +76,8 @@ export default function OrderForm() {
   const [occupiedTables, setOccupiedTables] = useState([]);
   const [occupiedTablesMap, setOccupiedTablesMap] = useState({});
 
-  // Estado del Terminal POS del Mesero
-  const [selectedTable, setSelectedTable] = useState(1);
+  // Estado del Terminal POS del Mesero (arranca sin mesa preseleccionada para evitar errores)
+  const [selectedTable, setSelectedTable] = useState(null);
   const [showTablePicker, setShowTablePicker] = useState(true);
   const [canEditTables, setCanEditTables] = useState(false);
   const [serviceType, setServiceType] = useState("En Sala");
@@ -100,7 +105,9 @@ export default function OrderForm() {
     () =>
       selectedTableObj
         ? `${selectedTableObj.displayName || selectedTableObj.tableCode}`
-        : `#${selectedTable}`,
+        : selectedTable
+        ? `#${selectedTable}`
+        : "Sin elegir",
     [selectedTableObj, selectedTable]
   );
 
@@ -183,16 +190,6 @@ export default function OrderForm() {
 
           setOccupiedTables(occupied);
           setOccupiedTablesMap(occMap);
-
-          // Preseleccionar la primera mesa libre y existente en el mapa activo
-          const firstFree = activeTables.find(
-            (t) => !occupied.includes(Number(t.tableNumber))
-          );
-          if (firstFree) {
-            setSelectedTable(Number(firstFree.tableNumber));
-          } else if (activeTables[0]) {
-            setSelectedTable(Number(activeTables[0].tableNumber));
-          }
         }
 
         // 2. Cargar meseros desde la base de datos y autoseleccionar al usuario que inició sesión (Obs 1.8 / 2.4)
@@ -319,8 +316,18 @@ export default function OrderForm() {
     });
   }, [catalogDishes, selectedCategory, searchQuery]);
 
-  // Funciones del carrito POS con validación estricta de stock
+  // Funciones del carrito POS con validación estricta de mesa y stock
   const handleAddDish = (dish) => {
+    if (!selectedTable) {
+      setShowTablePicker(true);
+      setMobileStep("table");
+      showUserErrorAlert({
+        title: "Primero selecciona una mesa",
+        text: "Elige una mesa libre en el plano antes de agregar platillos a la comanda.",
+      });
+      return;
+    }
+
     const availableStock = Number(dish.stock ?? 0);
     if (availableStock <= 0) {
       showUserErrorAlert({
@@ -430,13 +437,24 @@ export default function OrderForm() {
     [cart]
   );
 
+  const taxRate = Math.max(0, Number(restaurantSettings?.taxRate ?? 8));
   const taxIncluded = useMemo(
-    () => Math.round(subtotalAmount * 0.08),
-    [subtotalAmount]
+    () => Math.round(subtotalAmount * (taxRate / 100)),
+    [subtotalAmount, taxRate]
   );
 
   const handleConfirmOrder = async (e) => {
     e.preventDefault();
+
+    if (!selectedTable) {
+      setShowTablePicker(true);
+      setMobileStep("table");
+      await showUserErrorAlert({
+        title: "Selecciona una mesa",
+        text: "Primero elige en el plano qué mesa vas a atender antes de enviar la comanda a cocina.",
+      });
+      return;
+    }
 
     if (!waiterId) {
       await showUserErrorAlert({
@@ -528,8 +546,8 @@ export default function OrderForm() {
   };
 
   return (
-    <section className="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-6 pb-12 space-y-5">
-      {/* Barra superior */}
+    <section className="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-4 pb-24 lg:pb-10 space-y-4">
+      {/* Barra superior compacta */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Button
@@ -543,11 +561,11 @@ export default function OrderForm() {
             Atrás
           </Button>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold font-[var(--font-heading)] text-[var(--color-text-inverse)]">
-              Terminal POS — Toma de Pedido (Mesero)
+            <h1 className="text-lg sm:text-2xl font-bold font-[var(--font-heading)] text-[var(--color-text-inverse)] leading-tight">
+              Terminal POS — Toma de Pedido
             </h1>
-            <p className="text-medium text-[var(--color-text-muted)]">
-              Selecciona la mesa, agrega los platillos solicitados y envía la comanda a cocina
+            <p className="text-caption sm:text-small text-[var(--color-text-muted)]">
+              Selecciona la mesa, agrega los platillos y envía la comanda a cocina
             </p>
           </div>
         </div>
@@ -555,7 +573,7 @@ export default function OrderForm() {
         <button
           type="button"
           onClick={() => setShowTablePicker((prev) => !prev)}
-          className="inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[var(--color-background-inverse)] border border-[var(--color-brand)] text-[var(--color-brand)] font-semibold text-medium shadow-lg hover:bg-[var(--color-brand)] hover:text-[var(--color-background-inverse)] transition cursor-pointer"
+          className="hidden lg:inline-flex items-center gap-2 min-h-[48px] px-4 py-2 rounded-2xl bg-[var(--color-background-inverse)] border border-[var(--color-brand)] text-[var(--color-brand)] font-semibold text-small shadow-lg hover:bg-[var(--color-brand)] hover:text-[var(--color-background-inverse)] transition cursor-pointer"
         >
           <LayoutGrid className="w-4 h-4" />
           Mesa actual: {selectedTableLabel} (
@@ -563,8 +581,79 @@ export default function OrderForm() {
         </button>
       </div>
 
-      {/* Mapa 2D Interactivo de Pisos y Mesas */}
-      {showTablePicker && (
+      {/* Navegación por pasos SOLO en Móvil / Tablet vertical (< lg) para cero scroll */}
+      <div className="lg:hidden grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[var(--color-background-inverse)] border border-[var(--color-brand)]/40 shadow-lg">
+        <button
+          type="button"
+          onClick={() => setMobileStep("table")}
+          className={`min-h-[48px] px-2 py-2 rounded-xl text-caption font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            mobileStep === "table"
+              ? "bg-[var(--color-brand)] text-[var(--color-text-primary)] shadow"
+              : "text-[var(--color-text-muted)] hover:text-[var(--color-text-inverse)]"
+          }`}
+        >
+          <LayoutGrid className="w-4 h-4 shrink-0" />
+          <span className="truncate">
+            {selectedTable ? `1. Mesa ${selectedTableLabel}` : "1. Elegir Mesa"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!selectedTable}
+          onClick={() => {
+            if (!selectedTable) return;
+            setMobileStep("menu");
+          }}
+          className={`min-h-[48px] px-2 py-2 rounded-xl text-caption font-bold flex items-center justify-center gap-1.5 transition ${
+            mobileStep === "menu"
+              ? "bg-[var(--color-brand)] text-[var(--color-text-primary)] shadow cursor-pointer"
+              : !selectedTable
+              ? "text-[var(--color-text-muted)]/45 cursor-not-allowed"
+              : "text-[var(--color-text-muted)] hover:text-[var(--color-text-inverse)] cursor-pointer"
+          }`}
+        >
+          <Utensils className="w-4 h-4 shrink-0" />
+          <span>2. Carta</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!selectedTable || totalUnits === 0}
+          onClick={() => {
+            if (!selectedTable || totalUnits === 0) return;
+            setMobileStep("cart");
+          }}
+          className={`min-h-[48px] px-2 py-2 rounded-xl text-caption font-bold flex items-center justify-center gap-1.5 transition ${
+            mobileStep === "cart"
+              ? "bg-[var(--color-brand)] text-[var(--color-text-primary)] shadow cursor-pointer"
+              : !selectedTable || totalUnits === 0
+              ? "text-[var(--color-text-muted)]/45 cursor-not-allowed"
+              : "text-[var(--color-text-muted)] hover:text-[var(--color-text-inverse)] cursor-pointer"
+          }`}
+        >
+          <ClipboardList className="w-4 h-4 shrink-0" />
+          <span>3. Comanda</span>
+          {totalUnits > 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                mobileStep === "cart"
+                  ? "bg-black/20 text-[var(--color-text-primary)]"
+                  : "bg-[var(--color-brand)] text-[var(--color-text-primary)]"
+              }`}
+            >
+              {totalUnits}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Mapa 2D / Tarjetas de Pisos y Mesas (Desktop: según showTablePicker | Móvil: en Paso 1) */}
+      <div
+        className={`${
+          mobileStep === "table" ? "block" : "hidden"
+        } ${showTablePicker ? "lg:block" : "lg:hidden"}`}
+      >
         <div className="bg-[var(--color-background-inverse)] rounded-3xl border border-[var(--color-brand)]/60 p-3.5 sm:p-4 shadow-xl space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-caption uppercase tracking-wider font-bold text-[var(--color-brand)] font-[var(--font-heading)]">
@@ -607,13 +696,37 @@ export default function OrderForm() {
               setRestaurantTables(nextTables);
             }}
           />
+
+          {/* Confirmación explícita de mesa en móvil/tablet (< lg) para evitar saltos por error */}
+          <div className="lg:hidden pt-2 border-t border-[var(--color-border)]/40">
+            {selectedTable ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => setMobileStep("menu")}
+                className="w-full"
+              >
+                <span>Confirmar Mesa {selectedTableLabel} e ir a la Carta</span>
+                <ArrowRight className="w-4 h-4" />
+              </Button>
+            ) : (
+              <p className="text-center text-caption text-[var(--color-text-muted)] py-2">
+                Toca una mesa libre en el plano para seleccionarla y continuar
+              </p>
+            )}
+          </div>
         </div>
-      )}
+      </div>
 
       {/* Grid Principal POS */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* ==================== IZQUIERDA: CATÁLOGO DE PLATILLOS ==================== */}
-        <div className="lg:col-span-8 bg-[var(--color-background-inverse)] rounded-3xl border border-[var(--color-brand)]/50 p-3.5 sm:p-5 shadow-2xl space-y-4">
+        <div
+          className={`${
+            mobileStep === "menu" ? "block" : "hidden"
+          } lg:block lg:col-span-8 bg-[var(--color-background-inverse)] rounded-3xl border border-[var(--color-brand)]/50 p-3.5 sm:p-4 shadow-2xl space-y-3.5`}
+        >
           <div className="space-y-3">
             <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
               <div className="relative flex-1 min-w-[200px] min-h-[48px] flex items-center">
@@ -764,7 +877,9 @@ export default function OrderForm() {
         {/* ==================== DERECHA: COMANDA ACTUAL (MESERO ➔ COCINA) ==================== */}
         <form
           onSubmit={handleConfirmOrder}
-          className="lg:col-span-4 bg-[var(--color-background-inverse)] rounded-3xl border border-[var(--color-brand)] p-4 sm:p-5 shadow-2xl flex flex-col gap-3 lg:sticky lg:top-6"
+          className={`${
+            mobileStep === "cart" ? "flex" : "hidden"
+          } lg:flex lg:col-span-4 bg-[var(--color-background-inverse)] rounded-3xl border border-[var(--color-brand)] p-4 shadow-2xl flex-col gap-3 lg:sticky lg:top-24`}
         >
           {/* Cabecera compacta unificada: Título + Iconos de Servicio en la mitad + Mesa # */}
           <div className="bg-[var(--color-surface-dark)] rounded-2xl p-3 border border-[var(--color-border)]/80 space-y-2.5">
@@ -991,10 +1106,14 @@ export default function OrderForm() {
                 {`$${(subtotalAmount - taxIncluded).toLocaleString("es-CO")}`}
               </span>
             </div>
-            <div className="flex items-center justify-between text-medium text-[var(--color-text-muted)]">
-              <span>Impoconsumo (8% incl.)</span>
-              <span>{`$${taxIncluded.toLocaleString("es-CO")}`}</span>
-            </div>
+            {taxRate > 0 && (
+              <div className="flex items-center justify-between text-medium text-[var(--color-text-muted)]">
+                <span>
+                  {restaurantSettings?.taxLabel || "Impoconsumo"} ({taxRate}% incl.)
+                </span>
+                <span>{`$${taxIncluded.toLocaleString("es-CO")}`}</span>
+              </div>
+            )}
             <div className="pt-2 border-t border-[var(--color-border)] flex items-baseline justify-between">
               <span className="text-sm font-bold text-[var(--color-text-inverse)]">
                 {`Total Cuenta Mesa ${selectedTableLabel}`}
@@ -1033,6 +1152,38 @@ export default function OrderForm() {
           </div>
         </form>
       </div>
+
+      {/* Barra inferior acoplada de ancho completo en móvil/tablet (< lg) cuando hay platillos en el Paso 2 */}
+      {mobileStep === "menu" && selectedTable && totalUnits > 0 && (
+        <div className="lg:hidden fixed bottom-[72px] md:bottom-0 inset-x-0 z-30 bg-[var(--color-background-inverse)]/95 backdrop-blur-md border-t-2 border-[var(--color-brand)] px-4 py-3 shadow-[0_-10px_30px_rgba(0,0,0,0.45)]">
+          <div className="max-w-3xl mx-auto flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="min-w-[40px] h-10 px-2.5 rounded-xl bg-[var(--color-brand)]/15 border border-[var(--color-brand)]/50 text-[var(--color-brand)] text-base font-extrabold flex items-center justify-center shrink-0">
+                {totalUnits}
+              </span>
+              <div className="min-w-0 leading-tight">
+                <p className="text-caption font-semibold text-[var(--color-text-muted)] truncate">
+                  Mesa {selectedTableLabel} • {totalUnits} platillo(s)
+                </p>
+                <p className="text-lg font-extrabold font-[var(--font-heading)] text-[var(--color-brand)]">
+                  ${subtotalAmount.toLocaleString("es-CO")}
+                </p>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={() => setMobileStep("cart")}
+              className="!w-auto px-5 shrink-0 font-bold"
+            >
+              <span>Ver Comanda</span>
+              <ArrowRight className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
