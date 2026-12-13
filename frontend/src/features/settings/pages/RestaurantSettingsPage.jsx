@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Store,
@@ -7,8 +7,11 @@ import {
   Receipt,
   ShieldAlert,
   RotateCcw,
+  ImagePlus,
+  Trash2,
 } from "lucide-react";
-import { Button, Input } from "@/shared";
+import { Button, Input, resolveMediaUrl, resolveUploadedImageUrl } from "@/shared";
+import defaultLogo from "@/assets/images/1-logo.png";
 import { getProfile } from "@/features/auth/services/authService";
 import {
   DEFAULT_RESTAURANT_SETTINGS,
@@ -24,8 +27,10 @@ export default function RestaurantSettingsPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [form, setForm] = useState(DEFAULT_RESTAURANT_SETTINGS);
+  const logoInputRef = useRef(null);
 
   useEffect(() => {
     let mounted = true;
@@ -58,6 +63,32 @@ export default function RestaurantSettingsPage() {
 
   const handleChange = (field) => (e) => {
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
+  };
+
+  const handleUploadLogo = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      setUploadingLogo(true);
+      const uploadedUrl = await resolveUploadedImageUrl(file, "branding");
+      if (!uploadedUrl) {
+        throw new Error("No se pudo obtener la URL del logotipo.");
+      }
+      setForm((prev) => ({ ...prev, logoUrl: uploadedUrl }));
+      await showSuccessAlert({
+        title: "Logo cargado",
+        text: "Presiona 'Guardar Configuración' para aplicarlo en el Navbar.",
+        timer: 1800,
+      });
+    } catch (err) {
+      showUserErrorAlert({
+        title: "No se pudo subir el logo",
+        text: err.message || "Usa una imagen PNG, JPG o WEBP (máx. 5 MB).",
+      });
+    } finally {
+      setUploadingLogo(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -153,6 +184,67 @@ export default function RestaurantSettingsPage() {
             className="lg:col-span-7 bg-[var(--color-background-inverse)] border border-[var(--color-border)] rounded-3xl p-5 sm:p-6 shadow-xl space-y-5"
           >
             <h2 className="text-subtitle font-bold font-[var(--font-heading)] text-[var(--color-brand)]">
+              Identidad Visual (Logo en Navbar)
+            </h2>
+
+            <div className="p-4 rounded-2xl bg-[var(--color-surface-dark)] border border-[var(--color-border)] flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="w-16 h-16 rounded-2xl bg-[var(--color-brand)] p-2 flex items-center justify-center shrink-0 shadow-md border border-[var(--color-brand-hover)]">
+                  <img
+                    src={
+                      form.logoUrl
+                        ? resolveMediaUrl(form.logoUrl)
+                        : defaultLogo
+                    }
+                    alt="Logo del restaurante"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-small font-bold text-[var(--color-text-inverse)]">
+                    {form.logoUrl ? "Logotipo personalizado activo" : "Logotipo JAMF por defecto"}
+                  </p>
+                  <p className="text-caption text-[var(--color-text-muted)]">
+                    Se muestra en la barra superior junto al separador. Recomendado PNG con fondo transparente.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleUploadLogo}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={uploadingLogo}
+                  onClick={() => logoInputRef.current?.click()}
+                  className="!w-auto"
+                >
+                  <ImagePlus className="w-4 h-4" />
+                  {uploadingLogo ? "Subiendo..." : "Subir Logo"}
+                </Button>
+                {form.logoUrl && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setForm((prev) => ({ ...prev, logoUrl: null }))}
+                    className="!w-auto"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Restaurar JAMF
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <h2 className="text-subtitle font-bold font-[var(--font-heading)] text-[var(--color-brand)] pt-1">
               Datos Comerciales y Fiscales
             </h2>
 

@@ -51,6 +51,7 @@ import {
   getUserInitials,
 } from "@/features/auth/services/authService";
 import UserProfileModal from "@/features/auth/components/UserProfileModal";
+import { useRestaurantSettings } from "@/features/settings";
 import { getTrendingDishes } from "@/features/dishes/services/dishServices";
 import {
   resolveDishImage,
@@ -64,9 +65,11 @@ export default function Navbar() {
   const token = sessionStorage.getItem("token");
   const isAuthenticated = Boolean(token);
   const { theme, setTheme } = useTheme();
+  const restaurantSettings = useRestaurantSettings();
 
   const [profile, setProfile] = useState(null);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
+  const [failedBrandLogoUrl, setFailedBrandLogoUrl] = useState(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isDesktopMenuOpen, setIsDesktopMenuOpen] = useState(false);
   const [openSheetPath, setOpenSheetPath] = useState(null);
@@ -265,6 +268,7 @@ export default function Navbar() {
     rawAvatarUrl && failedAvatarUrl !== rawAvatarUrl ? rawAvatarUrl : null;
 
   const isAdmin =
+    Boolean(profile?.isSuperuser) ||
     String(profile?.userType || profile?.userRole || "")
       .trim()
       .toLowerCase() === "administrador" ||
@@ -273,7 +277,22 @@ export default function Navbar() {
         (g) => String(g || "").trim().toLowerCase() === "administrador"
       ));
 
-  const adminModuleItems = [
+  const rawBrandLogoUrl = restaurantSettings?.logoUrl
+    ? resolveMediaUrl(restaurantSettings.logoUrl)
+    : null;
+  const activeBrandLogo =
+    rawBrandLogoUrl && failedBrandLogoUrl !== rawBrandLogoUrl
+      ? rawBrandLogoUrl
+      : logo;
+
+  const operationModuleItems = [
+    {
+      label: "Menú",
+      fullLabel: "Ver Menú Gastronómico",
+      description: "Carta digital y disponibilidad",
+      to: "/dashboard/menu",
+      icon: BookOpen,
+    },
     allowedModules.orders && {
       label: "Órdenes",
       fullLabel: "Gestionar Órdenes",
@@ -316,6 +335,9 @@ export default function Navbar() {
       to: "/dashboard/providerList",
       icon: Truck,
     },
+  ].filter(Boolean);
+
+  const adminSectionItems = [
     allowedModules.users && {
       label: "Usuarios",
       fullLabel: "Gestionar Usuarios",
@@ -340,21 +362,15 @@ export default function Navbar() {
     isAdmin && {
       label: "Negocio",
       fullLabel: "Configuración del Negocio",
-      description: "Marca blanca, NIT y tirilla 80mm",
+      description: "Marca blanca, logo y tirilla",
       to: "/dashboard/settings",
       icon: Store,
     },
   ].filter(Boolean);
 
-  const desktopMegaMenuItems = [
-    {
-      label: "Menú",
-      fullLabel: "Ver Menú Gastronómico",
-      description: "Carta digital y disponibilidad",
-      to: "/dashboard/menu",
-      icon: BookOpen,
-    },
-    ...adminModuleItems,
+  const adminModuleItems = [
+    ...operationModuleItems.filter((i) => i.to !== "/dashboard/menu"),
+    ...adminSectionItems,
   ];
 
   const featuredDish = trendingDishes[0] || null;
@@ -400,13 +416,16 @@ export default function Navbar() {
 
               <Link
                 to="/dashboard/home"
-                title="Ir al Inicio - JAMF"
+                title={`Ir al Inicio - ${restaurantSettings?.restaurantName || "JAMF"}`}
                 className="inline-flex items-center transition-transform duration-200 hover:scale-110 active:scale-95"
               >
                 <img
-                  src={logo}
-                  alt="Logo JAMF"
-                  className="h-7 sm:h-10 object-contain"
+                  src={activeBrandLogo}
+                  alt={`Logo ${restaurantSettings?.restaurantName || "JAMF"}`}
+                  onError={() => {
+                    if (rawBrandLogoUrl) setFailedBrandLogoUrl(rawBrandLogoUrl);
+                  }}
+                  className="h-7 sm:h-10 max-w-[120px] object-contain"
                 />
               </Link>
             </div>
@@ -610,54 +629,98 @@ export default function Navbar() {
 
                         {/* 2. Cuerpo Horizontal en 2 Zonas sin scroll interno */}
                         <div className="grid grid-cols-12 gap-4 py-3 border-b border-[var(--color-border)]/20 items-stretch">
-                          {/* Izquierda: Módulos de Gestión */}
-                          <div className="col-span-7 lg:col-span-8 flex flex-col gap-2">
-                            <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] px-1">
-                              Módulos del Sistema POS
-                            </p>
-                            <div className="grid grid-cols-2 xl:grid-cols-3 gap-1.5">
-                              {desktopMegaMenuItems.map((item) => {
-                                const Icon = item.icon;
-                                const active = location.pathname === item.to;
-                                return (
-                                  <DropdownItem
-                                    key={item.to}
-                                    onClick={() => navigate(item.to)}
-                                    className={`!min-h-[52px] !px-2.5 !py-1.5 rounded-2xl border transition ${
-                                      active
-                                        ? "bg-[var(--color-brand)]/12 border-[var(--color-brand)]/50"
-                                        : "border-transparent hover:border-[var(--color-brand)]/25"
-                                    }`}
-                                  >
-                                    <div className="flex items-center gap-3 w-full min-w-0">
-                                      <span
-                                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border transition ${
-                                          active
-                                            ? "bg-[var(--color-brand)] text-[var(--color-text-primary)] border-[var(--color-brand)]"
-                                            : "bg-[var(--color-surface-dark)] text-[var(--color-brand)] border-[var(--color-border)]/40"
-                                        }`}
-                                      >
-                                        <Icon size={18} />
-                                      </span>
-                                      <div className="min-w-0 flex-1">
-                                        <p
-                                          className={`text-small font-bold truncate leading-tight ${
+                          {/* Izquierda: Módulos separados en Operación del Día + Sección Administrador */}
+                          <div className="col-span-7 lg:col-span-8 flex flex-col justify-between gap-4">
+                            <div className="space-y-2">
+                              <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] px-1">
+                                Operación del Día
+                              </p>
+                              <div className="grid grid-cols-2 xl:grid-cols-3 gap-2">
+                                {operationModuleItems.map((item) => {
+                                  const Icon = item.icon;
+                                  const active = location.pathname === item.to;
+                                  return (
+                                    <DropdownItem
+                                      key={item.to}
+                                      onClick={() => navigate(item.to)}
+                                      className={`!min-h-[48px] !px-3 !py-2 rounded-2xl border transition ${
+                                        active
+                                          ? "bg-[var(--color-brand)]/12 border-[var(--color-brand)]/50"
+                                          : "border-transparent hover:border-[var(--color-brand)]/25"
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-3 w-full min-w-0">
+                                        <span
+                                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition ${
+                                            active
+                                              ? "bg-[var(--color-brand)] text-[var(--color-text-primary)] border-[var(--color-brand)]"
+                                              : "bg-[var(--color-surface-dark)] text-[var(--color-brand)] border-[var(--color-border)]/40"
+                                          }`}
+                                        >
+                                          <Icon size={18} />
+                                        </span>
+                                        <span
+                                          className={`text-small font-semibold truncate ${
                                             active
                                               ? "text-[var(--color-brand)]"
                                               : "text-[var(--color-text-inverse)]"
                                           }`}
                                         >
                                           {item.fullLabel}
-                                        </p>
-                                        <p className="text-[11px] text-[var(--color-text-muted)] truncate mt-0.5">
-                                          {item.description}
-                                        </p>
+                                        </span>
                                       </div>
-                                    </div>
-                                  </DropdownItem>
-                                );
-                              })}
+                                    </DropdownItem>
+                                  );
+                                })}
+                              </div>
                             </div>
+
+                            {adminSectionItems.length > 0 && (
+                              <div className="pt-3 border-t border-[var(--color-brand)]/20 space-y-2">
+                                <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--color-brand)] px-1 flex items-center gap-1.5">
+                                  <ShieldCheck className="w-3.5 h-3.5" />
+                                  Sección Administrador
+                                </p>
+                                <div className="grid grid-cols-2 xl:grid-cols-3 gap-2">
+                                  {adminSectionItems.map((item) => {
+                                    const Icon = item.icon;
+                                    const active = location.pathname === item.to;
+                                    return (
+                                      <DropdownItem
+                                        key={item.to}
+                                        onClick={() => navigate(item.to)}
+                                        className={`!min-h-[48px] !px-3 !py-2 rounded-2xl border transition ${
+                                          active
+                                            ? "bg-[var(--color-brand)]/12 border-[var(--color-brand)]/50"
+                                            : "border-transparent hover:border-[var(--color-brand)]/25"
+                                        }`}
+                                      >
+                                        <div className="flex items-center gap-3 w-full min-w-0">
+                                          <span
+                                            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition ${
+                                              active
+                                                ? "bg-[var(--color-brand)] text-[var(--color-text-primary)] border-[var(--color-brand)]"
+                                                : "bg-[var(--color-surface-dark)] text-[var(--color-brand)] border-[var(--color-brand)]/30"
+                                            }`}
+                                          >
+                                            <Icon size={18} />
+                                          </span>
+                                          <span
+                                            className={`text-small font-semibold truncate ${
+                                              active
+                                                ? "text-[var(--color-brand)]"
+                                                : "text-[var(--color-text-inverse)]"
+                                            }`}
+                                          >
+                                            {item.fullLabel}
+                                          </span>
+                                        </div>
+                                      </DropdownItem>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
                           </div>
 
                           {/* Derecha: Cuadro compacto de Tendencias de Platillos */}
@@ -680,7 +743,13 @@ export default function Navbar() {
                                 <>
                                   {/* Platillo principal destacado */}
                                   <DropdownItem
-                                    onClick={() => navigate("/dashboard/menu")}
+                                    onClick={() =>
+                                      navigate(
+                                        featuredDish.id
+                                          ? `/dashboard/menu/view/${featuredDish.id}`
+                                          : "/dashboard/menu"
+                                      )
+                                    }
                                     className="!p-0 !min-h-0 rounded-xl overflow-hidden border border-[var(--color-border)]/40 hover:border-[var(--color-brand)]/60 bg-[var(--color-background-inverse)] !block"
                                   >
                                     <div className="relative h-20 w-full bg-[var(--color-surface-dark)] overflow-hidden">
@@ -732,7 +801,13 @@ export default function Navbar() {
                                         return (
                                           <DropdownItem
                                             key={dish.id || dName}
-                                            onClick={() => navigate("/dashboard/menu")}
+                                            onClick={() =>
+                                              navigate(
+                                                dish.id
+                                                  ? `/dashboard/menu/view/${dish.id}`
+                                                  : "/dashboard/menu"
+                                              )
+                                            }
                                             className="!min-h-[48px] !px-2.5 !py-1.5 rounded-xl bg-[var(--color-background-inverse)]/60 hover:bg-[var(--color-background-inverse)]"
                                           >
                                             <div className="flex items-center justify-between gap-2 w-full min-w-0">

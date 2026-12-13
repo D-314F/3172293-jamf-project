@@ -55,7 +55,7 @@ const updateUserPermissions = async (req, res) => {
     );
     res.json({ message: "Permisos del usuario actualizados correctamente" });
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(err.statusCode || 400).json({ error: err.message });
   }
 };
 

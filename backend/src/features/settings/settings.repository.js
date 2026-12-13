@@ -22,6 +22,8 @@ export const settingsRepository = {
                 updated_by VARCHAR(120),
                 updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
+            ALTER TABLE public.restaurant_settings
+                ADD COLUMN IF NOT EXISTS logo_url TEXT;
         `);
         await pool.query(`
             INSERT INTO public.restaurant_settings (id)
@@ -54,7 +56,8 @@ export const settingsRepository = {
                  tax_rate = $9,
                  currency_symbol = $10,
                  receipt_footer = $11,
-                 updated_by = $12,
+                 logo_url = $12,
+                 updated_by = $13,
                  updated_at = CURRENT_TIMESTAMP
              WHERE id = 1
              RETURNING *`,
@@ -70,6 +73,7 @@ export const settingsRepository = {
                 payload.taxRate,
                 payload.currencySymbol,
                 payload.receiptFooter,
+                payload.logoUrl || null,
                 payload.updatedBy || null,
             ]
         );

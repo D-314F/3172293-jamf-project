@@ -293,6 +293,7 @@ export default function PermissionForm() {
   const selectedUserObj = users.find(
     (u) => String(u.id) === String(formData.individualUser)
   );
+  const isTargetSuperuser = Boolean(selectedUserObj?.isSuperuser);
 
   return (
     <form
@@ -339,13 +340,15 @@ export default function PermissionForm() {
               disabled={loading}
               options={users.map((u) => ({
                 value: String(u.id),
-                label: `${u.userName || u.user_name || u.userEmail} (${u.userRole || u.user_type || "Usuario"})`,
+                label: `${u.userName || u.user_name || u.userEmail} (${
+                  u.isSuperuser ? "Superadmin" : u.userRole || u.user_type || "Usuario"
+                })`,
               }))}
             />
           </div>
 
           {!loading && (selectedGroupObj || selectedUserObj) && (
-            <div className="rounded-2xl bg-[var(--color-surface-dark)] border border-[var(--color-brand)]/30 p-4 space-y-1">
+            <div className="rounded-2xl bg-[var(--color-surface-dark)] border border-[var(--color-brand)]/30 p-4 space-y-1.5">
               <p className="text-caption uppercase tracking-wider font-[var(--font-heading)] text-[var(--color-brand)]">
                 Objetivo en edición
               </p>
@@ -357,6 +360,11 @@ export default function PermissionForm() {
               <p className="text-caption text-[var(--color-text-muted)]">
                 {selectedIds.size} de {allPermissions.length} permisos marcados
               </p>
+              {isTargetSuperuser && (
+                <p className="text-caption text-[var(--color-brand)] font-semibold pt-1 border-t border-[var(--color-border)]/30">
+                  Superadministrador (Propietario): posee acceso total inmutable a todos los módulos actuales y futuros.
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -376,6 +384,7 @@ export default function PermissionForm() {
                 permissions={group.permissions}
                 selectedIds={selectedIds}
                 actorPermissionIds={actorPermissionIds}
+                locked={isTargetSuperuser}
                 onToggle={handleCheckboxChange}
               />
               {index < groupedPermissions.length - 1 && (
@@ -391,7 +400,7 @@ export default function PermissionForm() {
             type="button"
             variant="outline"
             size="md"
-            disabled={loading || saving}
+            disabled={loading || saving || isTargetSuperuser}
             onClick={handleToggleAllPermissions}
             className="w-full sm:w-auto sm:min-w-[168px]"
           >
@@ -411,7 +420,7 @@ export default function PermissionForm() {
             type="submit"
             variant="primary"
             size="md"
-            disabled={saving || loading}
+            disabled={saving || loading || isTargetSuperuser}
             className="w-full sm:w-auto sm:min-w-[180px]"
           >
             <Save className="w-4 h-4" />
@@ -428,6 +437,7 @@ function PermissionGroup({
   permissions,
   selectedIds,
   actorPermissionIds,
+  locked = false,
   onToggle,
 }) {
   return (
@@ -450,7 +460,7 @@ function PermissionGroup({
                   : `${perm.permission_name} (No disponible en tu rol)`
               }
               checked={selectedIds.has(permId)}
-              disabled={!canAssign}
+              disabled={!canAssign || locked}
               onChange={() => onToggle(permId)}
             />
           );
