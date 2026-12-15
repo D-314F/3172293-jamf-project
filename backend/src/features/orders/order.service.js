@@ -214,8 +214,32 @@ export const orderService = {
 
             const existingIsPaid =
                 String(existing.order_status || "").trim().toLowerCase() === "pagada";
+            const existingIsCancelled = isOrderCancelled(
+                existing.order_status,
+                existing.is_active
+            );
             const targetIsPaid =
                 String(orderData.orderStatus || "").trim().toLowerCase() === "pagada";
+            const statusChanged =
+                String(orderData.orderStatus || "").trim().toLowerCase() !==
+                String(existing.order_status || "").trim().toLowerCase();
+
+            // Regla QA: una orden ya Pagada o Cancelada es un estado terminal (no puede revertirse a Entregada/Pendiente)
+            if (existingIsPaid && statusChanged) {
+                const err = new Error(
+                    `La orden #${existing.id} ya fue pagada y su cobro está registrado en caja. No se puede cambiar su estado.`
+                );
+                err.statusCode = 409;
+                throw err;
+            }
+
+            if (existingIsCancelled && statusChanged) {
+                const err = new Error(
+                    `La orden #${existing.id} ya está cancelada y no puede cambiar de estado.`
+                );
+                err.statusCode = 409;
+                throw err;
+            }
 
             // Protección atómica anti-doble cobro (Race Condition entre dos cajas simultáneas)
             if (targetIsPaid && data.cashShiftId !== undefined && existingIsPaid) {
@@ -223,6 +247,15 @@ export const orderService = {
                     `La orden #${existing.id} ya fue cobrada anteriormente en otra caja. Actualiza la pantalla para ver el estado real.`
                 );
                 err.statusCode = 409;
+                throw err;
+            }
+
+            // Todo paso a "Pagada" debe completarse obligatoriamente dentro de un turno de Caja abierta
+            if (targetIsPaid && !existingIsPaid && !cashShiftId) {
+                const err = new Error(
+                    "Para marcar una orden como Pagada debes completar el cobro desde el módulo de Caja (Arqueo y Cierre de Caja)."
+                );
+                err.statusCode = 400;
                 throw err;
             }
 

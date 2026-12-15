@@ -299,6 +299,26 @@ export default function EditOrderContent({
     }
   };
 
+  const initialStatusNormalized = String(initialFormData?.estado || "")
+    .trim()
+    .toLowerCase();
+  const isTerminalStatus =
+    initialStatusNormalized === "pagada" ||
+    initialStatusNormalized === "cancelada" ||
+    initialStatusNormalized === "cancelado";
+
+  const handleStatusChange = (e) => {
+    const nextStatus = e.target.value;
+    if (isTerminalStatus) return;
+
+    if (nextStatus === "Pagada" && formData?.id) {
+      navigate(`/dashboard/cash-register?payOrderId=${formData.id}`);
+      return;
+    }
+
+    handleChange(e);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -445,7 +465,8 @@ export default function EditOrderContent({
               label="Estado de la Orden"
               name="estado"
               value={formData?.estado || ""}
-              onChange={handleChange}
+              disabled={isTerminalStatus}
+              onChange={handleStatusChange}
               options={ESTADOS_ORDEN.map((estado) => ({
                 value:
                   typeof estado === "object"
