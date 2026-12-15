@@ -320,50 +320,43 @@ export default function Navbar() {
   const operationModuleItems = [
     {
       label: "Menú",
-      fullLabel: "Ver Menú Gastronómico",
-      description: "Carta digital y disponibilidad",
+      fullLabel: "Carta / Menú",
       to: "/dashboard/menu",
       icon: BookOpen,
     },
     allowedModules.orders && {
       label: "Órdenes",
-      fullLabel: "Gestionar Órdenes",
-      description: "Comandas activas e historial",
+      fullLabel: "Órdenes",
       to: "/dashboard/orderList",
       icon: Logs,
     },
     allowedModules.orders && {
       label: "Cocina",
-      fullLabel: "Pantalla de Cocina (KDS)",
-      description: "Cola en tiempo real cada 15s",
+      fullLabel: "Cocina (KDS)",
       to: "/dashboard/kitchen",
       icon: ChefHat,
     },
     allowedModules.orders && {
       label: "Caja",
-      fullLabel: "Arqueo y Cierre de Caja",
-      description: "Cajas físicas, cobros y turnos",
+      fullLabel: "Arqueo de Caja",
       to: "/dashboard/cash-register",
       icon: Wallet,
     },
     allowedModules.dishes && {
       label: "Platillos",
-      fullLabel: "Gestionar Platillos",
-      description: "Catálogo, precios y stock",
+      fullLabel: "Platillos",
       to: "/dashboard/dishList",
       icon: UtensilsCrossed,
     },
     allowedModules.inventory && {
       label: "Inventario",
-      fullLabel: "Gestionar Inventario",
-      description: "Insumos y existencias",
+      fullLabel: "Inventario",
       to: "/dashboard/inventoryList",
       icon: Boxes,
     },
     allowedModules.providers && {
       label: "Proveedores",
-      fullLabel: "Gestionar Proveedores",
-      description: "Directorio y abastecimiento",
+      fullLabel: "Proveedores",
       to: "/dashboard/providerList",
       icon: Truck,
     },
@@ -372,29 +365,25 @@ export default function Navbar() {
   const adminSectionItems = [
     allowedModules.users && {
       label: "Usuarios",
-      fullLabel: "Gestionar Usuarios",
-      description: "Personal, roles y accesos",
+      fullLabel: "Usuarios",
       to: "/dashboard/userList",
       icon: Users,
     },
     allowedModules.permissions && {
       label: "Permisos",
-      fullLabel: "Gestionar Permisos",
-      description: "Matriz de grupos y permisos",
+      fullLabel: "Permisos",
       to: "/dashboard/permissions",
       icon: ShieldCheck,
     },
     isAdmin && {
       label: "Mesas",
-      fullLabel: "Gestionar Mesas y Pisos",
-      description: "Planos 2D, pisos y capacidad",
+      fullLabel: "Mesas y Pisos",
       to: "/dashboard/tables",
       icon: LayoutGrid,
     },
     isAdmin && {
       label: "Negocio",
-      fullLabel: "Configuración del Negocio",
-      description: "Marca blanca, logo y tirilla",
+      fullLabel: "Negocio",
       to: "/dashboard/settings",
       icon: Store,
     },
@@ -660,9 +649,9 @@ export default function Navbar() {
                         </div>
 
                         {/* 2. Cuerpo Horizontal en 2 Zonas sin scroll interno */}
-                        <div className="grid grid-cols-12 gap-4 py-3 border-b border-[var(--color-border)]/20 items-stretch">
-                          {/* Izquierda: Módulos separados en Operación del Día + Sección Administrador */}
-                          <div className="col-span-7 lg:col-span-8 flex flex-col justify-between gap-4">
+                        <div className="grid grid-cols-12 gap-4 py-4 border-b border-[var(--color-border)]/20 items-stretch">
+                          {/* Izquierda: Módulos separados en Operación del Día + Sección Administrador / Accesos Delegados */}
+                          <div className="col-span-7 lg:col-span-8 flex flex-col gap-4">
                             <div className="space-y-2">
                               <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] px-1">
                                 Operación del Día
@@ -692,7 +681,7 @@ export default function Navbar() {
                                           <Icon size={18} />
                                         </span>
                                         <span
-                                          className={`text-small font-semibold truncate ${
+                                          className={`text-medium font-bold truncate ${
                                             active
                                               ? "text-[var(--color-brand)]"
                                               : "text-[var(--color-text-inverse)]"
@@ -711,7 +700,7 @@ export default function Navbar() {
                               <div className="pt-3 border-t border-[var(--color-brand)]/20 space-y-2">
                                 <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--color-brand)] px-1 flex items-center gap-1.5">
                                   <ShieldCheck className="w-3.5 h-3.5" />
-                                  Sección Administrador
+                                  {isAdmin ? "Sección Administrador" : "Permisos Especiales"}
                                 </p>
                                 <div className="grid grid-cols-2 xl:grid-cols-3 gap-2">
                                   {adminSectionItems.map((item) => {
@@ -738,7 +727,7 @@ export default function Navbar() {
                                             <Icon size={18} />
                                           </span>
                                           <span
-                                            className={`text-small font-semibold truncate ${
+                                            className={`text-medium font-bold truncate ${
                                               active
                                                 ? "text-[var(--color-brand)]"
                                                 : "text-[var(--color-text-inverse)]"

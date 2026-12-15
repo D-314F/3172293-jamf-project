@@ -19,6 +19,7 @@ import {
   Camera,
 } from "lucide-react";
 import { getUserInitials, updateProfile } from "../services/authService";
+import AvatarCropModal from "./AvatarCropModal";
 
 const MODULE_LABELS = {
   users: "Usuarios",
@@ -102,6 +103,8 @@ export default function UserProfileModal({
   });
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState(null);
+  const [cropSourceUrl, setCropSourceUrl] = useState(null);
+  const [cropFileName, setCropFileName] = useState("avatar.webp");
   const [avatarError, setAvatarError] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
@@ -135,8 +138,12 @@ export default function UserProfileModal({
     if (avatarPreview) {
       URL.revokeObjectURL(avatarPreview);
     }
+    if (cropSourceUrl) {
+      URL.revokeObjectURL(cropSourceUrl);
+    }
     setAvatarFile(null);
     setAvatarPreview(null);
+    setCropSourceUrl(null);
     setAvatarError(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -182,12 +189,35 @@ export default function UserProfileModal({
       return;
     }
 
+    if (cropSourceUrl) {
+      URL.revokeObjectURL(cropSourceUrl);
+    }
+
+    setCropFileName(file.name);
+    setCropSourceUrl(URL.createObjectURL(file));
+    setSubmitError("");
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  const handleCropCancel = () => {
+    if (cropSourceUrl) {
+      URL.revokeObjectURL(cropSourceUrl);
+    }
+    setCropSourceUrl(null);
+  };
+
+  const handleCropConfirm = (croppedFile) => {
     if (avatarPreview) {
       URL.revokeObjectURL(avatarPreview);
     }
-
-    setAvatarFile(file);
-    setAvatarPreview(URL.createObjectURL(file));
+    if (cropSourceUrl) {
+      URL.revokeObjectURL(cropSourceUrl);
+    }
+    setCropSourceUrl(null);
+    setAvatarFile(croppedFile);
+    setAvatarPreview(URL.createObjectURL(croppedFile));
     setAvatarError(false);
     setSubmitError("");
   };
@@ -510,6 +540,15 @@ export default function UserProfileModal({
           </div>
         )}
       </div>
+
+      <AvatarCropModal
+        key={cropSourceUrl || "empty"}
+        isOpen={Boolean(cropSourceUrl)}
+        imageSrc={cropSourceUrl}
+        fileName={cropFileName}
+        onCancel={handleCropCancel}
+        onConfirm={handleCropConfirm}
+      />
     </Modal>
   );
 }
