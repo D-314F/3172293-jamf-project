@@ -122,21 +122,6 @@ export default function PermissionForm() {
     }
   };
 
-  const getListPermissionId = (codename) => {
-    const parts = codename.split("_");
-    if (parts.length < 2) return null;
-
-    const action = parts[0];
-    const module = parts.slice(1).join("_");
-
-    if (action === "list") return null;
-
-    const listPerm = allPermissions.find(
-      (p) => p.permission_codename === `list_${module}`
-    );
-    return listPerm ? Number(listPerm.permission_id) : null;
-  };
-
   const handleCheckboxChange = (permissionId) => {
     const numericId = Number(permissionId);
     if (!actorPermissionIds.has(numericId)) {
@@ -150,14 +135,6 @@ export default function PermissionForm() {
         updated.delete(numericId);
       } else {
         updated.add(numericId);
-
-        const perm = allPermissions.find((p) => Number(p.permission_id) === numericId);
-        if (perm) {
-          const listId = getListPermissionId(perm.permission_codename);
-          if (listId && actorPermissionIds.has(listId)) {
-            updated.add(listId);
-          }
-        }
       }
 
       return updated;
