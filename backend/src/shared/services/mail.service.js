@@ -138,4 +138,142 @@ export const mailService = {
       throw error;
     }
   },
+
+  async sendSupportTicket({
+    to,
+    supportName = "Soporte Técnico JAMF",
+    restaurantName = "RESTAURANTE JAMF",
+    senderName,
+    senderEmail,
+    category,
+    description,
+    justification,
+    proposal = "",
+  }) {
+    const { host, port, user, pass, secure } = getSmtpConfig();
+
+    if (!user || !pass) {
+      const error = new Error(
+        "El servicio de correo SMTP no está configurado en el servidor."
+      );
+      error.statusCode = 503;
+      error.code = "SMTP_NOT_CONFIGURED";
+      throw error;
+    }
+
+    const transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure,
+      auth: { user, pass },
+    });
+
+    const escapeHtml = (str = "") =>
+      String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    const fromAddress = (
+      process.env.SMTP_FROM || `"${restaurantName}" <${user}>`
+    ).trim();
+
+    const subject = `[Soporte ${category}] ${senderName} — ${restaurantName}`;
+    const text = [
+      `Ticket de Asistencia / Soporte — ${restaurantName}`,
+      `Para: ${supportName} (${to})`,
+      `Remitente: ${senderName} <${senderEmail}>`,
+      `Categoría: ${category}`,
+      "",
+      "1. Descripción / Situación actual:",
+      description,
+      "",
+      "2. Justificación / Impacto:",
+      justification,
+      ...(proposal
+        ? ["", "3. Propuesta o solución sugerida:", proposal]
+        : []),
+    ].join("\n");
+
+    const html = `
+      <!doctype html>
+      <html lang="es">
+        <body style="margin:0;padding:0;background-color:#0e0e10;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0e0e10;padding:32px 16px;">
+            <tr>
+              <td align="center">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#18181b;border:1px solid #facc15;border-radius:20px;overflow:hidden;">
+                  <tr>
+                    <td style="padding:24px 28px;border-bottom:1px solid #27272a;">
+                      <p style="margin:0;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#facc15;">
+                        ${escapeHtml(restaurantName)} · CENTRO DE ASISTENCIA
+                      </p>
+                      <h1 style="margin:8px 0 0 0;font-size:20px;color:#ffffff;">
+                        ${escapeHtml(category)}
+                      </h1>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:22px 28px;color:#d4d4d8;font-size:14px;line-height:1.6;">
+                      <p style="margin:0 0 14px 0;">
+                        <strong style="color:#ffffff;">Remitente:</strong> ${escapeHtml(senderName)}
+                        (<a href="mailto:${escapeHtml(senderEmail)}" style="color:#facc15;">${escapeHtml(senderEmail)}</a>)
+                      </p>
+                      <div style="background-color:#111113;border:1px solid #27272a;border-radius:12px;padding:14px;margin-bottom:12px;">
+                        <p style="margin:0 0 4px 0;font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#facc15;font-weight:700;">
+                          Descripción / Situación actual
+                        </p>
+                        <p style="margin:0;color:#f4f4f5;white-space:pre-line;">${escapeHtml(description)}</p>
+                      </div>
+                      <div style="background-color:#111113;border:1px solid #27272a;border-radius:12px;padding:14px;margin-bottom:12px;">
+                        <p style="margin:0 0 4px 0;font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#facc15;font-weight:700;">
+                          Justificación / Impacto
+                        </p>
+                        <p style="margin:0;color:#f4f4f5;white-space:pre-line;">${escapeHtml(justification)}</p>
+                      </div>
+                      ${
+                        proposal
+                          ? `<div style="background-color:#111113;border:1px solid #27272a;border-radius:12px;padding:14px;">
+                              <p style="margin:0 0 4px 0;font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#facc15;font-weight:700;">
+                                Propuesta o solución sugerida
+                              </p>
+                              <p style="margin:0;color:#f4f4f5;white-space:pre-line;">${escapeHtml(proposal)}</p>
+                            </div>`
+                          : ""
+                      }
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:14px 28px 20px 28px;border-top:1px solid #27272a;font-size:12px;color:#71717a;">
+                      Responde directamente a este correo para contactar a ${escapeHtml(senderName)}.
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </body>
+      </html>
+    `;
+
+    try {
+      await transporter.sendMail({
+        from: fromAddress,
+        replyTo: senderEmail,
+        to,
+        subject,
+        text,
+        html,
+      });
+    } catch (err) {
+      console.error("Error enviando ticket de soporte SMTP:", err);
+      const error = new Error(
+        "No se pudo enviar tu solicitud al equipo de soporte. Intenta nuevamente en unos segundos."
+      );
+      error.statusCode = 502;
+      error.code = "SMTP_SEND_FAILED";
+      throw error;
+    }
+  },
 };

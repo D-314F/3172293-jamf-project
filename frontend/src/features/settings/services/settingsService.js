@@ -19,6 +19,8 @@ export const DEFAULT_RESTAURANT_SETTINGS = {
   currencySymbol: "$",
   receiptFooter: "¡Gracias por su visita a JAMF!",
   logoUrl: null,
+  supportName: "Soporte Técnico JAMF",
+  supportEmail: "sistemaposjamf@gmail.com",
   updatedBy: null,
   updatedAt: null,
 };

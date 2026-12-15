@@ -24,6 +24,9 @@ export const settingsRepository = {
             );
             ALTER TABLE public.restaurant_settings
                 ADD COLUMN IF NOT EXISTS logo_url TEXT;
+            ALTER TABLE public.restaurant_settings
+                ADD COLUMN IF NOT EXISTS support_name VARCHAR(120) NOT NULL DEFAULT 'Soporte Técnico JAMF',
+                ADD COLUMN IF NOT EXISTS support_email VARCHAR(160) NOT NULL DEFAULT 'sistemaposjamf@gmail.com';
         `);
         await pool.query(`
             INSERT INTO public.restaurant_settings (id)
@@ -57,7 +60,9 @@ export const settingsRepository = {
                  currency_symbol = $10,
                  receipt_footer = $11,
                  logo_url = $12,
-                 updated_by = $13,
+                 support_name = $13,
+                 support_email = $14,
+                 updated_by = $15,
                  updated_at = CURRENT_TIMESTAMP
              WHERE id = 1
              RETURNING *`,
@@ -74,6 +79,8 @@ export const settingsRepository = {
                 payload.currencySymbol,
                 payload.receiptFooter,
                 payload.logoUrl || null,
+                payload.supportName,
+                payload.supportEmail,
                 payload.updatedBy || null,
             ]
         );

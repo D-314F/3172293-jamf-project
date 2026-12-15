@@ -15,6 +15,8 @@ function mapRow(row) {
             currencySymbol: "$",
             receiptFooter: "¡Gracias por su visita a JAMF!",
             logoUrl: null,
+            supportName: "Soporte Técnico JAMF",
+            supportEmail: "sistemaposjamf@gmail.com",
             updatedBy: null,
             updatedAt: null,
         };
@@ -33,6 +35,8 @@ function mapRow(row) {
         currencySymbol: row.currency_symbol || "$",
         receiptFooter: row.receipt_footer,
         logoUrl: row.logo_url || null,
+        supportName: row.support_name || "Soporte Técnico JAMF",
+        supportEmail: row.support_email || "sistemaposjamf@gmail.com",
         updatedBy: row.updated_by || null,
         updatedAt: row.updated_at || null,
     };
@@ -120,6 +124,23 @@ export const settingsService = {
                 ? String(body.logoUrl || "").trim().slice(0, 500) || null
                 : current.logoUrl;
 
+        const supportName =
+            String(body.supportName ?? current.supportName)
+                .trim()
+                .slice(0, 120) || "Soporte Técnico JAMF";
+
+        const supportEmail = String(body.supportEmail ?? current.supportEmail)
+            .trim()
+            .toLowerCase()
+            .slice(0, 160);
+        if (!supportEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)) {
+            const err = new Error(
+                "El correo de soporte del restaurante debe tener un formato válido (ej. soporte@mirestaurante.com)."
+            );
+            err.statusCode = 400;
+            throw err;
+        }
+
         const updated = await settingsRepository.updateSettings({
             restaurantName,
             tagline,
@@ -133,6 +154,8 @@ export const settingsService = {
             currencySymbol,
             receiptFooter,
             logoUrl,
+            supportName,
+            supportEmail,
             updatedBy,
         });
 
