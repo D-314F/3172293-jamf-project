@@ -12,10 +12,15 @@ import {
 export default function OrderStatusCell({ order, canEdit = true }) {
   const navigate = useNavigate();
   const status = order.estado || "En preparación";
+  const normalizedStatus = String(status).trim().toLowerCase();
+  const isTerminalStatus =
+    normalizedStatus === "pagada" ||
+    normalizedStatus === "cancelada" ||
+    normalizedStatus === "cancelado";
 
   const handleStatusSelect = async (e) => {
     const newStatus = e.target.value;
-    if (!newStatus || newStatus === status) return;
+    if (!newStatus || newStatus === status || isTerminalStatus) return;
 
     // Todo cobro ("Pagada") pasa obligatoriamente por el módulo de Caja para registrar cajero, turno y movimiento de dinero
     if (newStatus === "Pagada") {
@@ -62,16 +67,27 @@ export default function OrderStatusCell({ order, canEdit = true }) {
   };
 
   return (
-    <div className="min-w-[185px]">
+    <div
+      className="min-w-[185px]"
+      title={
+        isTerminalStatus
+          ? normalizedStatus === "pagada"
+            ? "Orden ya pagada y registrada en caja (estado bloqueado)"
+            : "Orden cancelada (estado bloqueado)"
+          : undefined
+      }
+    >
       <Select
         value={status}
         options={ESTADOS_ORDEN}
-        disabled={!canEdit}
+        disabled={!canEdit || isTerminalStatus}
         onChange={handleStatusSelect}
         confirmChange={false}
         hidePlaceholder={true}
         itemName={`la orden #${order.id} (Mesa ${order.mesa})`}
-        className="bg-[var(--color-background)] text-[var(--color-text-primary)] min-h-[48px] text-medium font-medium border-[var(--color-brand)] cursor-pointer"
+        className={`bg-[var(--color-background)] text-[var(--color-text-primary)] min-h-[48px] text-medium font-medium border-[var(--color-brand)] ${
+          !canEdit || isTerminalStatus ? "opacity-75 cursor-not-allowed" : "cursor-pointer"
+        }`}
       />
     </div>
   );
