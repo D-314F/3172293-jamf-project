@@ -50,18 +50,23 @@ export const requireRole = (...allowedRoles) => {
 
             const result = await pool.query(
                 `SELECT u.user_type,
+                        u.is_superuser,
                         ARRAY_REMOVE(ARRAY_AGG(LOWER(TRIM(g.group_name))), NULL) AS group_names
                  FROM public.users u
                  LEFT JOIN public.user_groups ug ON ug.user_id = u.id
                  LEFT JOIN public.groups g ON g.group_id = ug.group_id
                  WHERE u.id = $1
-                 GROUP BY u.id, u.user_type`,
+                 GROUP BY u.id, u.user_type, u.is_superuser`,
                 [Number(userId)]
             );
 
             const row = result.rows[0];
             if (!row) {
                 return res.status(401).json({ error: "Usuario no encontrado" });
+            }
+
+            if (row.is_superuser === true) {
+                return next();
             }
 
             const userType = String(row.user_type || "").trim().toLowerCase();

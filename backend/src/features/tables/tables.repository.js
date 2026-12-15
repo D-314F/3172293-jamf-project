@@ -139,6 +139,21 @@ export const tablesRepository = {
             ? layoutMode
             : "horizontal";
 
+        const dupFloor = await pool.query(
+            `SELECT id FROM public.restaurant_floors
+             WHERE is_active = TRUE
+               AND LOWER(TRIM(floor_name)) = LOWER($1)
+             LIMIT 1`,
+            [finalName]
+        );
+        if (dupFloor.rowCount > 0) {
+            const err = new Error(
+                `Ya existe un piso activo llamado "${finalName}". Usa un nombre distinto.`
+            );
+            err.statusCode = 409;
+            throw err;
+        }
+
         const res = await pool.query(
             `INSERT INTO public.restaurant_floors (floor_number, floor_name, prefix, layout_mode, is_active)
              VALUES ($1, $2, $3, $4, TRUE)
@@ -162,6 +177,24 @@ export const tablesRepository = {
         const cleanName = floorName
             ? String(floorName).trim().slice(0, 60)
             : null;
+
+        if (cleanName) {
+            const dupFloor = await pool.query(
+                `SELECT id FROM public.restaurant_floors
+                 WHERE is_active = TRUE
+                   AND id <> $1
+                   AND LOWER(TRIM(floor_name)) = LOWER($2)
+                 LIMIT 1`,
+                [Number(id), cleanName]
+            );
+            if (dupFloor.rowCount > 0) {
+                const err = new Error(
+                    `Ya existe otro piso activo llamado "${cleanName}". Usa un nombre distinto.`
+                );
+                err.statusCode = 409;
+                throw err;
+            }
+        }
         const hasBgUpdate = backgroundImageUrl !== undefined;
         const cleanBg = hasBgUpdate
             ? String(backgroundImageUrl || "").trim() || null
@@ -257,6 +290,25 @@ export const tablesRepository = {
         const cleanName = String(displayName || cleanCode)
             .trim()
             .slice(0, 60);
+
+        const dupTable = await pool.query(
+            `SELECT id FROM public.restaurant_tables
+             WHERE floor_id = $1
+               AND is_active = TRUE
+               AND (
+                 LOWER(TRIM(table_code)) = LOWER($2)
+                 OR LOWER(TRIM(display_name)) = LOWER($3)
+               )
+             LIMIT 1`,
+            [floor.id, cleanCode, cleanName]
+        );
+        if (dupTable.rowCount > 0) {
+            const err = new Error(
+                `Ya existe una mesa activa "${cleanName}" en este piso. Usa otro código o nombre.`
+            );
+            err.statusCode = 409;
+            throw err;
+        }
 
         const res = await pool.query(
             `INSERT INTO public.restaurant_tables (

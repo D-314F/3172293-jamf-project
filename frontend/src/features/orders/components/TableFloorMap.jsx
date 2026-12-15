@@ -33,6 +33,11 @@ import {
 } from "../services/tableServices";
 
 // Formas arquitectónicas del piso (guardadas por cada piso individualmente)
+const FLOOR_NAME_REGEX =
+  /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9][A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9\s\-./]{1,49}$/;
+const TABLE_CODE_REGEX =
+  /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9][A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9\s-]{0,19}$/;
+
 const FLOOR_LAYOUT_MODES = [
   {
     id: "horizontal",
@@ -325,11 +330,30 @@ export default function TableFloorMap({
   const handleRenameFloorSubmit = async (e) => {
     e.preventDefault();
     if (!currentFloor) return;
-    const trimmed = renameFloorValue.trim();
+    const trimmed = renameFloorValue.replace(/\s+/g, " ").trim();
     if (!trimmed) {
       showUserErrorAlert({
         title: "Nombre requerido",
         text: "Escribe un nombre para identificar este piso o zona (ej. La Calle, Terraza, Salón Principal).",
+      });
+      return;
+    }
+    if (!FLOOR_NAME_REGEX.test(trimmed)) {
+      showUserErrorAlert({
+        title: "Nombre inválido",
+        text: "El nombre del piso debe tener entre 2 y 50 caracteres y solo usar letras, números, espacios o guiones (sin símbolos raros).",
+      });
+      return;
+    }
+    const isDuplicateFloor = sourceFloors.some(
+      (f) =>
+        Number(f.id) !== Number(currentFloor.id) &&
+        String(f.floorName || "").trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (isDuplicateFloor) {
+      showUserErrorAlert({
+        title: "Nombre duplicado",
+        text: `Ya existe otro piso llamado "${trimmed}". Usa un nombre distinto.`,
       });
       return;
     }
@@ -422,12 +446,36 @@ export default function TableFloorMap({
 
   const handleCreateFloorSubmit = async (e) => {
     e.preventDefault();
+    const nextNum = sourceFloors.length + 1;
+    const cleanFloorName =
+      newFloorName.replace(/\s+/g, " ").trim() || `Piso ${nextNum}`;
+
+    if (!FLOOR_NAME_REGEX.test(cleanFloorName)) {
+      showUserErrorAlert({
+        title: "Nombre inválido",
+        text: "El nombre del piso debe tener entre 2 y 50 caracteres y solo usar letras, números, espacios o guiones (sin símbolos raros).",
+      });
+      return;
+    }
+
+    const isDuplicateFloor = sourceFloors.some(
+      (f) =>
+        String(f.floorName || "").trim().toLowerCase() ===
+        cleanFloorName.toLowerCase()
+    );
+    if (isDuplicateFloor) {
+      showUserErrorAlert({
+        title: "Piso duplicado",
+        text: `Ya existe un piso llamado "${cleanFloorName}". Usa un nombre distinto.`,
+      });
+      return;
+    }
+
     try {
       setIsSaving(true);
-      const nextNum = sourceFloors.length + 1;
       const prefix = String.fromCharCode(64 + Math.min(26, nextNum));
       const res = await createRestaurantFloor({
-        floorName: newFloorName.trim() || `Piso ${nextNum}`,
+        floorName: cleanFloorName,
         prefix,
         layoutMode: newFloorLayoutMode,
       });
@@ -534,7 +582,32 @@ export default function TableFloorMap({
     e.preventDefault();
     if (!currentFloor) return;
 
-    const codeToUse = (newTableName || nextSuggestedCode).trim().toUpperCase();
+    const codeToUse = (newTableName || nextSuggestedCode)
+      .replace(/\s+/g, " ")
+      .trim()
+      .toUpperCase();
+
+    if (!TABLE_CODE_REGEX.test(codeToUse)) {
+      showUserErrorAlert({
+        title: "Nombre de mesa inválido",
+        text: "El código o nombre de la mesa debe tener entre 1 y 20 caracteres y solo usar letras, números, espacios o guiones (sin símbolos raros).",
+      });
+      return;
+    }
+
+    const isDuplicateTable = floorTables.some(
+      (t) =>
+        String(t.tableCode || "").trim().toLowerCase() === codeToUse.toLowerCase() ||
+        String(t.displayName || "").trim().toLowerCase() === codeToUse.toLowerCase()
+    );
+    if (isDuplicateTable) {
+      showUserErrorAlert({
+        title: "Mesa duplicada",
+        text: `Ya existe una mesa "${codeToUse}" en "${currentFloor.floorName}". Usa otro código o nombre.`,
+      });
+      return;
+    }
+
     try {
       setIsSaving(true);
       const count = floorTables.length;
