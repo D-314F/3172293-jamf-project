@@ -66,7 +66,11 @@ export default function TablesManagementPage() {
         const groups = Array.isArray(profile?.groups)
           ? profile.groups.map((g) => String(g).trim().toLowerCase())
           : [];
-        setIsAdmin(role === "administrador" || groups.includes("administrador"));
+        setIsAdmin(
+          Boolean(profile?.isSuperuser) ||
+            role === "administrador" ||
+            groups.includes("administrador")
+        );
         setFloors(Array.isArray(layoutData?.floors) ? layoutData.floors : []);
         setTables(Array.isArray(layoutData?.tables) ? layoutData.tables : []);
         setOrders(Array.isArray(ordersList) ? ordersList : []);
