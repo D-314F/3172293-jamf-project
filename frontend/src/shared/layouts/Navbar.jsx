@@ -45,7 +45,7 @@ import {
   showOpsAlert,
   showConfirmDeleteAlert,
 } from "@/shared/services/alertService";
-import { hasPermission } from "@/features/permissions/services/permissionServices";
+import { getMyEffectivePermissions } from "@/features/permissions/services/permissionServices";
 import {
   getProfile,
   getUserInitials,
@@ -122,23 +122,53 @@ export default function Navbar() {
       }
 
       try {
-        const [
-          profileData,
-          users,
-          dishes,
-          orders,
-          providers,
-          inventory,
-          createUsers,
-        ] = await Promise.all([
+        const [profileData, effectivePerms] = await Promise.all([
           getProfile().catch(() => null),
-          hasPermission("list_users"),
-          hasPermission("list_dishes"),
-          hasPermission("list_orders"),
-          hasPermission("list_providers"),
-          hasPermission("list_inventory"),
-          hasPermission("create_users"),
+          getMyEffectivePermissions().catch(() => []),
         ]);
+
+        const permSet = new Set(
+          (Array.isArray(effectivePerms) ? effectivePerms : []).map(
+            (p) => p.permission_codename
+          )
+        );
+        const hasAnyOf = (...codes) => codes.some((code) => permSet.has(code));
+
+        const users = hasAnyOf(
+          "list_users",
+          "create_users",
+          "report_users",
+          "view_users",
+          "update_users"
+        );
+        const dishes = hasAnyOf(
+          "list_dishes",
+          "create_dishes",
+          "report_dishes",
+          "view_dishes",
+          "update_dishes"
+        );
+        const orders = hasAnyOf(
+          "list_orders",
+          "create_orders",
+          "report_orders",
+          "view_orders",
+          "update_orders"
+        );
+        const providers = hasAnyOf(
+          "list_providers",
+          "create_providers",
+          "report_providers",
+          "view_providers",
+          "update_providers"
+        );
+        const inventory = hasAnyOf(
+          "list_inventory",
+          "create_inventory",
+          "report_inventory",
+          "view_inventory",
+          "update_inventory"
+        );
 
         if (isMounted) {
           setProfile(profileData);
@@ -148,7 +178,9 @@ export default function Navbar() {
             orders,
             providers,
             inventory,
-            permissions: users && createUsers,
+            permissions:
+              Boolean(profileData?.isSuperuser) ||
+              (permSet.has("list_users") && permSet.has("create_users")),
           });
         }
       } catch (error) {

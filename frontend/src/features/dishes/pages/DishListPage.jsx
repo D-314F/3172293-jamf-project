@@ -6,11 +6,13 @@ import { getDishColumns } from "../table/dishColumns";
 import ReportConfigModal from "../reports/components/ReportConfigModal";
 import { getDishes } from "../services/dishServices";
 import { hasPermission } from "@/features/permissions/services/permissionServices";
+import RestrictedListNotice from "@/features/permissions/components/RestrictedListNotice";
 
 export default function DishListPage() {
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [dishes, setDishes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [canList, setCanList] = useState(false);
   const [canCreate, setCanCreate] = useState(false);
   const [canReport, setCanReport] = useState(false);
   const [canView, setCanView] = useState(false);
@@ -19,19 +21,24 @@ export default function DishListPage() {
   useEffect(() => {
     const fetchDishes = async () => {
       try {
-        const [data, createPerm, reportPerm, viewPerm, editPerm] =
+        const [listPerm, createPerm, reportPerm, viewPerm, editPerm] =
           await Promise.all([
-            getDishes(),
+            hasPermission("list_dishes"),
             hasPermission("create_dishes"),
             hasPermission("report_dishes"),
             hasPermission("view_dishes"),
             hasPermission("update_dishes"),
           ]);
-        setDishes(data);
+        setCanList(listPerm);
         setCanCreate(createPerm);
         setCanReport(reportPerm);
         setCanView(viewPerm);
         setCanEdit(editPerm);
+
+        if (listPerm) {
+          const data = await getDishes();
+          setDishes(Array.isArray(data) ? data : []);
+        }
       } catch (error) {
         console.error("Error al obtener los platillos:", error);
       } finally {
@@ -111,6 +118,8 @@ export default function DishListPage() {
           <p className="text-[var(--color-text-inverse)] text-center py-8 text-body">
             Cargando platillos de la base de datos...
           </p>
+        ) : !canList ? (
+          <RestrictedListNotice resourceLabel="platillos" />
         ) : (
           <DataTable data={dishes} columns={columns} />
         )}
