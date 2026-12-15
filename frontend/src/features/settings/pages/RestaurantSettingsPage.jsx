@@ -50,7 +50,11 @@ export default function RestaurantSettingsPage() {
         const groups = Array.isArray(profile?.groups)
           ? profile.groups.map((g) => String(g).trim().toLowerCase())
           : [];
-        setIsAdmin(role === "administrador" || groups.includes("administrador"));
+        setIsAdmin(
+          Boolean(profile?.isSuperuser) ||
+            role === "administrador" ||
+            groups.includes("administrador")
+        );
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -297,6 +301,25 @@ export default function RestaurantSettingsPage() {
                 value={form.phone}
                 onChange={handleChange("phone")}
                 placeholder="Ej: +57 300 000 0000"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Input
+                label="Responsable de Soporte / Asistencia"
+                name="supportName"
+                value={form.supportName || ""}
+                onChange={handleChange("supportName")}
+                placeholder="Ej: Soporte Técnico El Fogón"
+              />
+              <Input
+                label="Correo de Soporte (recibe tickets del Login)"
+                name="supportEmail"
+                type="email"
+                value={form.supportEmail || ""}
+                onChange={handleChange("supportEmail")}
+                placeholder="Ej: soporte@turestaurante.com"
+                required
               />
             </div>
 

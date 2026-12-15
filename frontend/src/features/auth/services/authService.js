@@ -133,3 +133,20 @@ export async function resetPassword({ email, code, newPassword }) {
 
     return data;
 }
+
+export async function submitSupportRequest(payload) {
+    const response = await fetch(`${AUTH_API_URL}/support-request`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(
+            data.error || "No se pudo enviar la solicitud de soporte"
+        );
+    }
+
+    return data;
+}

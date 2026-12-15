@@ -87,4 +87,17 @@ export const authController = {
             res.status(status).json({ error: err.message });
         }
     },
+
+    async submitSupportRequest(req, res) {
+        try {
+            const result = await authService.submitSupportRequest(req.body);
+            res.status(200).json({
+                message: `Solicitud enviada correctamente a ${result.supportEmail}.`,
+                ...result,
+            });
+        } catch (err) {
+            const status = err.statusCode || 400;
+            res.status(status).json({ error: err.message });
+        }
+    },
 };

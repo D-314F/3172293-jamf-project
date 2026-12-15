@@ -16,6 +16,9 @@ router.post("/verify-reset-code", authController.verifyResetCode);
 // POST /api/auth/reset-password
 router.post("/reset-password", authController.resetPassword);
 
+// POST /api/auth/support-request
+router.post("/support-request", authController.submitSupportRequest);
+
 // GET /api/auth/profile
 router.get("/profile", authenticateToken, authController.getProfile);
 

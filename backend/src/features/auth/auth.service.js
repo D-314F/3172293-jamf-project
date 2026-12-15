@@ -323,4 +323,69 @@ export const authService = {
 
         return { reset: true };
     },
+
+    async submitSupportRequest(payload = {}) {
+        const senderName = String(payload.senderName ?? "").trim();
+        const senderEmail = String(payload.senderEmail ?? "").trim().toLowerCase();
+        const category = String(payload.category ?? "").trim();
+        const description = String(payload.description ?? "").trim();
+        const justification = String(payload.justification ?? "").trim();
+        const proposal = String(payload.proposal ?? "").trim();
+
+        if (senderName.length < 3 || senderName.length > 80) {
+            const err = new Error("Ingresa tu nombre completo (mínimo 3 caracteres).");
+            err.statusCode = 400;
+            throw err;
+        }
+        if (!senderEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail)) {
+            const err = new Error("Ingresa un correo válido para poder responderte.");
+            err.statusCode = 400;
+            throw err;
+        }
+        if (!category) {
+            const err = new Error("Selecciona el tipo de solicitud o categoría.");
+            err.statusCode = 400;
+            throw err;
+        }
+        if (description.length < 15) {
+            const err = new Error(
+                "La descripción es demasiado corta. Explica claramente la situación (mínimo 15 caracteres)."
+            );
+            err.statusCode = 400;
+            throw err;
+        }
+        if (justification.length < 10) {
+            const err = new Error(
+                "Incluye una justificación o impacto válido (mínimo 10 caracteres)."
+            );
+            err.statusCode = 400;
+            throw err;
+        }
+
+        const settings = await settingsRepository.getSettings().catch(() => null);
+        const restaurantName = settings?.restaurant_name || "RESTAURANTE JAMF";
+        const supportName = settings?.support_name || "Soporte Técnico JAMF";
+        const supportEmail =
+            settings?.support_email ||
+            process.env.SMTP_USER ||
+            "sistemaposjamf@gmail.com";
+
+        await mailService.sendSupportTicket({
+            to: supportEmail,
+            supportName,
+            restaurantName,
+            senderName,
+            senderEmail,
+            category,
+            description,
+            justification,
+            proposal,
+        });
+
+        return {
+            sent: true,
+            supportEmail,
+            supportName,
+        };
+    },
 };

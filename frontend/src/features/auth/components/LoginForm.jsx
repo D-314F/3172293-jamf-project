@@ -2,14 +2,14 @@
 
 import { useState, useEffect } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Headset } from "lucide-react";
 import { Input, Button } from "@/shared";
 import { loginSchema } from "../schemas/loginSchema";
 import { 
   showSuccessAlert, 
   showUserErrorAlert,
-  showInfoAlert,
 } from "@/shared/services/alertService";
-import { SUPPORT_EMAIL } from "@/features/config";
+import SupportRequestModal from "./SupportRequestModal";
 
 import bf1 from "@/assets/images/bf-1.png";
 import logo from "@/assets/images/1-logo.png";
@@ -22,6 +22,7 @@ export default function LoginForm() {
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [isLocked, setIsLocked] = useState(false);
   const [countdown, setCountdown] = useState(0);
+  const [isSupportOpen, setIsSupportOpen] = useState(false);
 
   const [formData, setFormData] = useState({
     userEmail: "",
@@ -58,12 +59,6 @@ export default function LoginForm() {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-  };
-    const handleSupportClick = () => {
-    showInfoAlert({
-      title: "Soporte técnico",
-      text: `Este es el correo del soporte: ${SUPPORT_EMAIL}`,
-    });
   };
 
   const handleChange = (e) => {
@@ -261,16 +256,25 @@ export default function LoginForm() {
             </Link>
           </div>
         </form>
-                    <div>
-              <button
-                type="button"
-                onClick={handleSupportClick}
-                className="text-[var(--color-text-muted)] hover:text-[var(--color-brand)] hover:underline transition-all font-[var(--font-label)] text-small cursor-pointer"
-              >
-                ¿Necesitas soporte?
-              </button>
-            </div>
+
+        <div className="w-full pt-3 mt-3 border-t border-[var(--color-border)]/40 flex justify-center">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsSupportOpen(true)}
+            className="w-full min-h-[48px]"
+          >
+            <Headset className="w-4 h-4" />
+            Asistencia y Soporte
+          </Button>
+        </div>
       </div>
+
+      <SupportRequestModal
+        isOpen={isSupportOpen}
+        onClose={() => setIsSupportOpen(false)}
+      />
     </div>
   );
 }
