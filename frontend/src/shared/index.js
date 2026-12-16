@@ -23,6 +23,7 @@ export { default as FileInput } from "./components/FileInput";
 export { default as DetailItem } from "./components/DetailItem";
 export { default as Modal } from "./components/Modal";
 export { default as ReportModal } from "./components/ReportModal";
+export { default as PinCodeInput } from "./components/PinCodeInput";
 
 // Contextos y servicios compartidos
 export { ThemeProvider } from "./context/ThemeContext";

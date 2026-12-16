@@ -4,13 +4,29 @@ export const authRepository = {
     // Busca usuario por correo (ignora mayúsculas/minúsculas)
     async findByEmail(userEmail) {
         const query = `
-            SELECT id, user_name, user_email, user_password, is_active, failed_attempts, is_locked, locked_until
+            SELECT id, user_name, user_email, user_phone, backup_email,
+                   user_password, is_active, failed_attempts, is_locked, locked_until,
+                   two_factor_enabled, two_factor_secret, two_factor_temp_secret,
+                   recovery_phone_attempts, recovery_locked_until
             FROM users
             WHERE LOWER(user_email) = LOWER($1)
             LIMIT 1;
         `;
 
         const result = await pool.query(query, [userEmail]);
+        return result.rows[0];
+    },
+
+    async findAuthUserById(userId) {
+        const query = `
+            SELECT id, user_name, user_email, user_phone, backup_email,
+                   user_password, is_active, failed_attempts, is_locked, locked_until,
+                   two_factor_enabled, two_factor_secret, two_factor_temp_secret
+            FROM users
+            WHERE id = $1
+            LIMIT 1;
+        `;
+        const result = await pool.query(query, [Number(userId)]);
         return result.rows[0];
     },
 
@@ -61,6 +77,8 @@ export const authRepository = {
                 u.user_address,
                 u.user_start_date,
                 u.user_avatar_url,
+                u.backup_email,
+                u.two_factor_enabled,
                 u.is_active,
                 u.is_staff,
                 u.is_superuser,
@@ -100,7 +118,7 @@ export const authRepository = {
     },
 
     // Invalida códigos anteriores y crea un nuevo código OTP con expiración
-    async createPasswordResetCode(userId, codeHash, ttlMinutes = 10) {
+    async createPasswordResetCode(userId, codeHash, ttlMinutes = 10, phoneVerified = false) {
         await pool.query(
             `UPDATE password_reset_codes
              SET used_at = NOW()
@@ -109,10 +127,10 @@ export const authRepository = {
         );
 
         const result = await pool.query(
-            `INSERT INTO password_reset_codes (user_id, code_hash, expires_at)
-             VALUES ($1, $2, NOW() + ($3 || ' minutes')::INTERVAL)
+            `INSERT INTO password_reset_codes (user_id, code_hash, expires_at, phone_verified)
+             VALUES ($1, $2, NOW() + ($3 || ' minutes')::INTERVAL, $4)
              RETURNING id, expires_at`,
-            [userId, codeHash, ttlMinutes]
+            [userId, codeHash, ttlMinutes, Boolean(phoneVerified)]
         );
         return result.rows[0];
     },
@@ -120,7 +138,7 @@ export const authRepository = {
     // Busca el código OTP activo (no usado y vigente) más reciente del usuario
     async findLatestActiveResetCode(userId) {
         const result = await pool.query(
-            `SELECT id, user_id, code_hash, expires_at, attempts, used_at
+            `SELECT id, user_id, code_hash, expires_at, attempts, used_at, phone_verified
              FROM password_reset_codes
              WHERE user_id = $1
                AND used_at IS NULL
@@ -130,6 +148,63 @@ export const authRepository = {
             [userId]
         );
         return result.rows[0] || null;
+    },
+
+    async incrementRecoveryPhoneAttempts(userId, maxAttempts = 5, lockMinutes = 10) {
+        const result = await pool.query(
+            `UPDATE users
+             SET recovery_phone_attempts = COALESCE(recovery_phone_attempts, 0) + 1,
+                 recovery_locked_until = CASE
+                     WHEN COALESCE(recovery_phone_attempts, 0) + 1 >= $2
+                     THEN NOW() + ($3 || ' minutes')::INTERVAL
+                     ELSE recovery_locked_until
+                 END
+             WHERE id = $1
+             RETURNING recovery_phone_attempts, recovery_locked_until`,
+            [userId, maxAttempts, lockMinutes]
+        );
+        return result.rows[0];
+    },
+
+    async resetRecoveryPhoneAttempts(userId) {
+        await pool.query(
+            `UPDATE users
+             SET recovery_phone_attempts = 0,
+                 recovery_locked_until = NULL
+             WHERE id = $1`,
+            [userId]
+        );
+    },
+
+    async saveTempTwoFactorSecret(userId, encryptedSecret) {
+        await pool.query(
+            `UPDATE users
+             SET two_factor_temp_secret = $1
+             WHERE id = $2`,
+            [encryptedSecret, userId]
+        );
+    },
+
+    async enableTwoFactor(userId, encryptedSecret) {
+        await pool.query(
+            `UPDATE users
+             SET two_factor_enabled = TRUE,
+                 two_factor_secret = $1,
+                 two_factor_temp_secret = NULL
+             WHERE id = $2`,
+            [encryptedSecret, userId]
+        );
+    },
+
+    async disableTwoFactor(userId) {
+        await pool.query(
+            `UPDATE users
+             SET two_factor_enabled = FALSE,
+                 two_factor_secret = NULL,
+                 two_factor_temp_secret = NULL
+             WHERE id = $1`,
+            [userId]
+        );
     },
 
     async incrementResetCodeAttempts(codeId) {
