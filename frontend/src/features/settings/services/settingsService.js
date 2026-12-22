@@ -21,6 +21,10 @@ export const DEFAULT_RESTAURANT_SETTINGS = {
   logoUrl: null,
   supportName: "Soporte Técnico JAMF",
   supportEmail: "sistemaposjamf@gmail.com",
+  themeDarkBrand: "#FFCA28",
+  themeDarkAccent: "#E74C4C",
+  themeLightBrand: "#B37700",
+  themeLightAccent: "#E74C4C",
   updatedBy: null,
   updatedAt: null,
 };
