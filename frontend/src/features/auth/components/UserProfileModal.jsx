@@ -17,8 +17,17 @@ import {
   Pencil,
   Lock,
   Camera,
+  QrCode,
+  ShieldCheck,
 } from "lucide-react";
-import { getUserInitials, updateProfile } from "../services/authService";
+import {
+  getUserInitials,
+  updateProfile,
+  setupTwoFactor,
+} from "../services/authService";
+import AvatarCropModal from "./AvatarCropModal";
+import TwoFactorSetupModal from "./TwoFactorSetupModal";
+import { showUserErrorAlert } from "@/shared/services/alertService";
 
 const MODULE_LABELS = {
   users: "Usuarios",
@@ -102,10 +111,18 @@ export default function UserProfileModal({
   });
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState(null);
+  const [cropSourceUrl, setCropSourceUrl] = useState(null);
+  const [cropFileName, setCropFileName] = useState("avatar.webp");
   const [avatarError, setAvatarError] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [loadingTwoFactor, setLoadingTwoFactor] = useState(false);
+  const [twoFactorModal, setTwoFactorModal] = useState({
+    open: false,
+    mode: "enable",
+    setupData: null,
+  });
 
   if (!isOpen || !profile) return null;
 
@@ -135,8 +152,12 @@ export default function UserProfileModal({
     if (avatarPreview) {
       URL.revokeObjectURL(avatarPreview);
     }
+    if (cropSourceUrl) {
+      URL.revokeObjectURL(cropSourceUrl);
+    }
     setAvatarFile(null);
     setAvatarPreview(null);
+    setCropSourceUrl(null);
     setAvatarError(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -182,12 +203,35 @@ export default function UserProfileModal({
       return;
     }
 
+    if (cropSourceUrl) {
+      URL.revokeObjectURL(cropSourceUrl);
+    }
+
+    setCropFileName(file.name);
+    setCropSourceUrl(URL.createObjectURL(file));
+    setSubmitError("");
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  const handleCropCancel = () => {
+    if (cropSourceUrl) {
+      URL.revokeObjectURL(cropSourceUrl);
+    }
+    setCropSourceUrl(null);
+  };
+
+  const handleCropConfirm = (croppedFile) => {
     if (avatarPreview) {
       URL.revokeObjectURL(avatarPreview);
     }
-
-    setAvatarFile(file);
-    setAvatarPreview(URL.createObjectURL(file));
+    if (cropSourceUrl) {
+      URL.revokeObjectURL(cropSourceUrl);
+    }
+    setCropSourceUrl(null);
+    setAvatarFile(croppedFile);
+    setAvatarPreview(URL.createObjectURL(croppedFile));
     setAvatarError(false);
     setSubmitError("");
   };
@@ -197,6 +241,37 @@ export default function UserProfileModal({
     setFormData((prev) => ({ ...prev, [name]: value }));
     setFieldErrors((prev) => ({ ...prev, [name]: "" }));
     setSubmitError("");
+  };
+
+  const handleOpenTwoFactorSetup = async () => {
+    try {
+      setLoadingTwoFactor(true);
+      const data = await setupTwoFactor();
+      setTwoFactorModal({
+        open: true,
+        mode: "enable",
+        setupData: data,
+      });
+    } catch (err) {
+      await showUserErrorAlert({
+        title: "No se pudo iniciar 2FA",
+        text: err.message || "Intenta nuevamente en unos segundos.",
+      });
+    } finally {
+      setLoadingTwoFactor(false);
+    }
+  };
+
+  const handleOpenTwoFactorDisable = () => {
+    setTwoFactorModal({
+      open: true,
+      mode: "disable",
+      setupData: null,
+    });
+  };
+
+  const handleTwoFactorCompleted = (nextEnabled) => {
+    onProfileUpdated?.({ ...profile, twoFactorEnabled: nextEnabled });
   };
 
   const handleCancelEdit = () => {
@@ -451,21 +526,25 @@ export default function UserProfileModal({
                   </button>
                 </div>
 
-                <div className="flex flex-col gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {extraGroups.length > 0 && (
-                    <ProfileInfoRow
-                      icon={Layers}
-                      label="Grupos de permisos"
-                      value={extraGroups.join(", ")}
-                    />
+                    <div className="sm:col-span-2">
+                      <ProfileInfoRow
+                        icon={Layers}
+                        label="Grupos de permisos"
+                        value={extraGroups.join(", ")}
+                      />
+                    </div>
                   )}
 
-                  <ProfileInfoRow
-                    icon={Building2}
-                    label="Correo empresarial"
-                    value={profile.userBusinessEmail || "No registrado"}
-                    copyValue={profile.userBusinessEmail}
-                  />
+                  <div className="sm:col-span-2">
+                    <ProfileInfoRow
+                      icon={Building2}
+                      label="Correo empresarial"
+                      value={profile.userBusinessEmail || "No registrado"}
+                      copyValue={profile.userBusinessEmail}
+                    />
+                  </div>
 
                   <ProfileInfoRow
                     icon={IdCard}
@@ -490,6 +569,59 @@ export default function UserProfileModal({
                     label="Fecha de ingreso"
                     value={formatDate(profile.userStartDate)}
                   />
+
+                  {/* Tarjeta compacta de Seguridad en Dos Pasos (2FA QR) */}
+                  <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--color-surface-dark)] border border-[var(--color-brand)]/35 px-4 py-2.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--color-brand)]/12 text-[var(--color-brand)]">
+                        {profile.twoFactorEnabled ? (
+                          <ShieldCheck className="w-4 h-4 text-[var(--color-success)]" />
+                        ) : (
+                          <QrCode className="w-4 h-4" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-small text-[var(--color-text-muted)] leading-tight">
+                          Autenticación en 2 pasos (2FA)
+                        </p>
+                        <p
+                          className={`text-medium font-semibold mt-0.5 ${
+                            profile.twoFactorEnabled
+                              ? "text-[var(--color-success)]"
+                              : "text-[var(--color-text-inverse)]"
+                          }`}
+                        >
+                          {profile.twoFactorEnabled
+                            ? "Activa (Google Authenticator)"
+                            : "Desactivada"}
+                        </p>
+                      </div>
+                    </div>
+
+                    {profile.twoFactorEnabled ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={handleOpenTwoFactorDisable}
+                        className="!w-auto min-h-[48px]"
+                      >
+                        Desactivar 2FA
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={loadingTwoFactor}
+                        onClick={handleOpenTwoFactorSetup}
+                        className="!w-auto min-h-[48px]"
+                      >
+                        <QrCode className="w-4 h-4" />
+                        {loadingTwoFactor ? "Generando QR..." : "Activar con QR"}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </>
             )}
@@ -510,6 +642,26 @@ export default function UserProfileModal({
           </div>
         )}
       </div>
+
+      <AvatarCropModal
+        key={cropSourceUrl || "empty"}
+        isOpen={Boolean(cropSourceUrl)}
+        imageSrc={cropSourceUrl}
+        fileName={cropFileName}
+        onCancel={handleCropCancel}
+        onConfirm={handleCropConfirm}
+      />
+
+      <TwoFactorSetupModal
+        key={`${twoFactorModal.mode}-${twoFactorModal.open}`}
+        isOpen={twoFactorModal.open}
+        mode={twoFactorModal.mode}
+        setupData={twoFactorModal.setupData}
+        onClose={() =>
+          setTwoFactorModal({ open: false, mode: "enable", setupData: null })
+        }
+        onCompleted={handleTwoFactorCompleted}
+      />
     </Modal>
   );
 }

@@ -1,5 +1,19 @@
 import { settingsRepository } from "./settings.repository.js";
 
+const HEX_COLOR_REGEX = /^#[0-9A-F]{6}$/;
+
+function normalizeHexColor(raw, fallback, fieldLabel) {
+    const clean = String(raw ?? fallback).trim().toUpperCase();
+    if (!HEX_COLOR_REGEX.test(clean)) {
+        const err = new Error(
+            `El color de "${fieldLabel}" debe estar en formato HEX válido (#RRGGBB).`
+        );
+        err.statusCode = 400;
+        throw err;
+    }
+    return clean;
+}
+
 function mapRow(row) {
     if (!row) {
         return {
@@ -14,6 +28,13 @@ function mapRow(row) {
             taxRate: 8,
             currencySymbol: "$",
             receiptFooter: "¡Gracias por su visita a JAMF!",
+            logoUrl: null,
+            supportName: "Soporte Técnico JAMF",
+            supportEmail: "sistemaposjamf@gmail.com",
+            themeDarkBrand: "#FFCA28",
+            themeDarkAccent: "#E74C4C",
+            themeLightBrand: "#B37700",
+            themeLightAccent: "#E74C4C",
             updatedBy: null,
             updatedAt: null,
         };
@@ -31,6 +52,13 @@ function mapRow(row) {
         taxRate: Number(row.tax_rate ?? 8),
         currencySymbol: row.currency_symbol || "$",
         receiptFooter: row.receipt_footer,
+        logoUrl: row.logo_url || null,
+        supportName: row.support_name || "Soporte Técnico JAMF",
+        supportEmail: row.support_email || "sistemaposjamf@gmail.com",
+        themeDarkBrand: row.theme_dark_brand || "#FFCA28",
+        themeDarkAccent: row.theme_dark_accent || "#E74C4C",
+        themeLightBrand: row.theme_light_brand || "#B37700",
+        themeLightAccent: row.theme_light_accent || "#E74C4C",
         updatedBy: row.updated_by || null,
         updatedAt: row.updated_at || null,
     };
@@ -113,6 +141,49 @@ export const settingsService = {
             .trim()
             .slice(0, 180);
 
+        const logoUrl =
+            body.logoUrl !== undefined
+                ? String(body.logoUrl || "").trim().slice(0, 500) || null
+                : current.logoUrl;
+
+        const supportName =
+            String(body.supportName ?? current.supportName)
+                .trim()
+                .slice(0, 120) || "Soporte Técnico JAMF";
+
+        const supportEmail = String(body.supportEmail ?? current.supportEmail)
+            .trim()
+            .toLowerCase()
+            .slice(0, 160);
+        if (!supportEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)) {
+            const err = new Error(
+                "El correo de soporte del restaurante debe tener un formato válido (ej. soporte@mirestaurante.com)."
+            );
+            err.statusCode = 400;
+            throw err;
+        }
+
+        const themeDarkBrand = normalizeHexColor(
+            body.themeDarkBrand,
+            current.themeDarkBrand,
+            "Marca Principal (Modo Oscuro)"
+        );
+        const themeDarkAccent = normalizeHexColor(
+            body.themeDarkAccent,
+            current.themeDarkAccent,
+            "Acento Secundario (Modo Oscuro)"
+        );
+        const themeLightBrand = normalizeHexColor(
+            body.themeLightBrand,
+            current.themeLightBrand,
+            "Marca Principal (Modo Claro)"
+        );
+        const themeLightAccent = normalizeHexColor(
+            body.themeLightAccent,
+            current.themeLightAccent,
+            "Acento Secundario (Modo Claro)"
+        );
+
         const updated = await settingsRepository.updateSettings({
             restaurantName,
             tagline,
@@ -125,6 +196,13 @@ export const settingsService = {
             taxRate,
             currencySymbol,
             receiptFooter,
+            logoUrl,
+            supportName,
+            supportEmail,
+            themeDarkBrand,
+            themeDarkAccent,
+            themeLightBrand,
+            themeLightAccent,
             updatedBy,
         });
 

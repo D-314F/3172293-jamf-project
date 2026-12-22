@@ -6,11 +6,13 @@ import { getInventoryColumns } from "../table/inventoryColumns";
 import { getInventory } from "../services/inventoryServices";
 import ReportConfigModal from "../reports/components/ReportConfigModal";
 import { hasPermission } from "@/features/permissions/services/permissionServices";
+import RestrictedListNotice from "@/features/permissions/components/RestrictedListNotice";
 
 export default function InventoryListPage() {
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [inventoryData, setInventoryData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [canList, setCanList] = useState(false);
   const [canCreate, setCanCreate] = useState(false);
   const [canReport, setCanReport] = useState(false);
   const [canView, setCanView] = useState(false);
@@ -19,19 +21,24 @@ export default function InventoryListPage() {
   useEffect(() => {
     const fetchInventory = async () => {
       try {
-        const [data, createPerm, reportPerm, viewPerm, editPerm] =
+        const [listPerm, createPerm, reportPerm, viewPerm, editPerm] =
           await Promise.all([
-            getInventory(),
+            hasPermission("list_inventory"),
             hasPermission("create_inventory"),
             hasPermission("report_inventory"),
             hasPermission("view_inventory"),
             hasPermission("update_inventory"),
           ]);
-        setInventoryData(data);
+        setCanList(listPerm);
         setCanCreate(createPerm);
         setCanReport(reportPerm);
         setCanView(viewPerm);
         setCanEdit(editPerm);
+
+        if (listPerm) {
+          const data = await getInventory();
+          setInventoryData(Array.isArray(data) ? data : []);
+        }
       } catch (error) {
         console.error("Error al obtener el inventario:", error);
       } finally {
@@ -108,6 +115,8 @@ export default function InventoryListPage() {
           <p className="text-[var(--color-text-inverse)] text-center py-8 text-body">
             Cargando inventario de la base de datos...
           </p>
+        ) : !canList ? (
+          <RestrictedListNotice resourceLabel="insumos del inventario" />
         ) : (
           <DataTable data={inventoryData} columns={columns} />
         )}

@@ -94,3 +94,15 @@ export const hasPermission = async (permissionCode) => {
   const data = await response.json();
   return Boolean(data.granted);
 };
+
+export const hasAnyPermission = async (permissionCodes = []) => {
+  const codes = (Array.isArray(permissionCodes)
+    ? permissionCodes
+    : [permissionCodes]
+  ).filter(Boolean);
+  if (codes.length === 0) return true;
+
+  const effective = await getMyEffectivePermissions();
+  const effectiveSet = new Set(effective.map((p) => p.permission_codename));
+  return codes.some((code) => effectiveSet.has(code));
+};

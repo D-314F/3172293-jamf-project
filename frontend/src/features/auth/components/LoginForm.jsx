@@ -2,19 +2,19 @@
 
 import { useState, useEffect } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { Input, Button } from "@/shared";
+import { Headset, ShieldCheck } from "lucide-react";
+import { Input, Button, Modal, PinCodeInput } from "@/shared";
 import { loginSchema } from "../schemas/loginSchema";
 import { 
   showSuccessAlert, 
   showUserErrorAlert,
-  showInfoAlert,
 } from "@/shared/services/alertService";
-import { SUPPORT_EMAIL } from "@/features/config";
+import SupportRequestModal from "./SupportRequestModal";
 
 import bf1 from "@/assets/images/bf-1.png";
 import logo from "@/assets/images/1-logo.png";
 
-import { login } from "@/features/auth/services/authService";
+import { login, verifyLoginTwoFactor } from "@/features/auth/services/authService";
 
 export default function LoginForm() {
   const navigate = useNavigate(); 
@@ -22,6 +22,15 @@ export default function LoginForm() {
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [isLocked, setIsLocked] = useState(false);
   const [countdown, setCountdown] = useState(0);
+  const [isSupportOpen, setIsSupportOpen] = useState(false);
+  const [twoFactorState, setTwoFactorState] = useState({
+    open: false,
+    tempToken: "",
+    email: "",
+    code: "",
+    verifying: false,
+    error: "",
+  });
 
   const [formData, setFormData] = useState({
     userEmail: "",
@@ -58,12 +67,6 @@ export default function LoginForm() {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-  };
-    const handleSupportClick = () => {
-    showInfoAlert({
-      title: "Soporte técnico",
-      text: `Este es el correo del soporte: ${SUPPORT_EMAIL}`,
-    });
   };
 
   const handleChange = (e) => {
@@ -113,13 +116,11 @@ export default function LoginForm() {
 
     setErrors({});
 
-    try {
-      const data = await login(result.data);
-
+    const completeLoginSession = async (tokenValue) => {
       setFailedAttempts(0);
       setIsLocked(false);
       setCountdown(0);
-      sessionStorage.setItem("token", data.token);
+      sessionStorage.setItem("token", tokenValue);
 
       await showSuccessAlert({
         title: "¡Bienvenido!",
@@ -128,7 +129,9 @@ export default function LoginForm() {
       });
 
       navigate("/dashboard/home", { replace: true });
-    } catch (error) {
+    };
+
+    const handleAuthError = async (error) => {
       console.error("Error al iniciar sesión:", error.message);
 
       if (error.code === "ACCOUNT_LOCKED") {
@@ -155,6 +158,85 @@ export default function LoginForm() {
           text: error.message || "No fue posible iniciar sesión. Intenta nuevamente.",
         });
       }
+    };
+
+    try {
+      const data = await login(result.data);
+
+      if (data.requiresTwoFactor && data.tempToken) {
+        setTwoFactorState({
+          open: true,
+          tempToken: data.tempToken,
+          email: data.user?.email || result.data.userEmail,
+          code: "",
+          verifying: false,
+          error: "",
+        });
+        return;
+      }
+
+      await completeLoginSession(data.token);
+    } catch (error) {
+      await handleAuthError(error);
+    }
+  };
+
+  const handleVerifyTwoFactorSubmit = async (e) => {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(twoFactorState.code)) {
+      setTwoFactorState((prev) => ({
+        ...prev,
+        error: "Ingresa los 6 dígitos de tu app autenticadora.",
+      }));
+      return;
+    }
+
+    try {
+      setTwoFactorState((prev) => ({ ...prev, verifying: true, error: "" }));
+      const data = await verifyLoginTwoFactor({
+        tempToken: twoFactorState.tempToken,
+        totpCode: twoFactorState.code,
+      });
+
+      setTwoFactorState({
+        open: false,
+        tempToken: "",
+        email: "",
+        code: "",
+        verifying: false,
+        error: "",
+      });
+      setFailedAttempts(0);
+      setIsLocked(false);
+      setCountdown(0);
+      sessionStorage.setItem("token", data.token);
+
+      await showSuccessAlert({
+        title: "¡Bienvenido!",
+        text: "Verificación en dos pasos exitosa.",
+        timer: 2000,
+      });
+
+      navigate("/dashboard/home", { replace: true });
+    } catch (error) {
+      if (error.code === "ACCOUNT_LOCKED") {
+        setTwoFactorState((prev) => ({ ...prev, open: false, verifying: false }));
+        setIsLocked(true);
+        const lockSeconds = error.secondsLeft || 600;
+        setCountdown(lockSeconds);
+        await showUserErrorAlert({
+          title: "Cuenta Bloqueada",
+          text: error.message,
+        });
+        return;
+      }
+
+      setTwoFactorState((prev) => ({
+        ...prev,
+        verifying: false,
+        code: "",
+        error: error.message || "Código 2FA inválido.",
+      }));
     }
   };
 
@@ -261,16 +343,90 @@ export default function LoginForm() {
             </Link>
           </div>
         </form>
-                    <div>
-              <button
-                type="button"
-                onClick={handleSupportClick}
-                className="text-[var(--color-text-muted)] hover:text-[var(--color-brand)] hover:underline transition-all font-[var(--font-label)] text-small cursor-pointer"
-              >
-                ¿Necesitas soporte?
-              </button>
-            </div>
+
+        <div className="w-full pt-3 mt-3 border-t border-[var(--color-border)]/40 flex justify-center">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsSupportOpen(true)}
+            className="w-full min-h-[48px]"
+          >
+            <Headset className="w-4 h-4" />
+            Asistencia y Soporte
+          </Button>
+        </div>
       </div>
+
+      <SupportRequestModal
+        isOpen={isSupportOpen}
+        onClose={() => setIsSupportOpen(false)}
+      />
+
+      <Modal
+        isOpen={twoFactorState.open}
+        onClose={() =>
+          setTwoFactorState((prev) => ({
+            ...prev,
+            open: false,
+            tempToken: "",
+            code: "",
+            error: "",
+          }))
+        }
+        title="Verificación en dos pasos (2FA)"
+        className="!max-w-md"
+      >
+        <form onSubmit={handleVerifyTwoFactorSubmit} className="space-y-4">
+          <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[var(--color-surface-dark)] border border-[var(--color-brand)]/35">
+            <ShieldCheck className="w-5 h-5 text-[var(--color-brand)] shrink-0 mt-0.5" />
+            <p className="text-small text-[var(--color-text-inverse)] leading-snug">
+              Ingresa el código temporal de 6 dígitos generado por tu app autenticadora para{" "}
+              <strong className="text-[var(--color-brand)]">{twoFactorState.email}</strong>.
+            </p>
+          </div>
+
+          <PinCodeInput
+            value={twoFactorState.code}
+            onChange={(nextCode) =>
+              setTwoFactorState((prev) => ({ ...prev, code: nextCode, error: "" }))
+            }
+            error={twoFactorState.error}
+            disabled={twoFactorState.verifying}
+          />
+
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-3 pt-2 border-t border-[var(--color-border)]/40">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                setTwoFactorState((prev) => ({
+                  ...prev,
+                  open: false,
+                  tempToken: "",
+                  code: "",
+                  error: "",
+                }))
+              }
+              disabled={twoFactorState.verifying}
+              className="w-full sm:w-auto"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={twoFactorState.verifying}
+              className="w-full sm:w-auto"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {twoFactorState.verifying ? "Validando..." : "Confirmar e ingresar"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

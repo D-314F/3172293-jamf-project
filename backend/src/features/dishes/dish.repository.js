@@ -135,4 +135,38 @@ export const dishRepository = {
         const result = await pool.query(query, values);
         return result.rows[0];
     },
+
+    // 5. Consultar órdenes pagadas recientes para calcular tendencias reales de venta
+    async findPaidOrdersForTrending(days = 30) {
+        const recentRes = await pool.query(
+            `SELECT dish_id, quantity, created_at
+             FROM public.orders
+             WHERE is_active = TRUE
+               AND LOWER(TRIM(order_status)) = 'pagada'
+               AND created_at >= CURRENT_TIMESTAMP - ($1::int * INTERVAL '1 day')`,
+            [Number(days) || 30]
+        );
+        if (recentRes.rows.length > 0) {
+            return { rows: recentRes.rows, scopeDays: Number(days) || 30 };
+        }
+        const allRes = await pool.query(
+            `SELECT dish_id, quantity, created_at
+             FROM public.orders
+             WHERE is_active = TRUE
+               AND LOWER(TRIM(order_status)) = 'pagada'`
+        );
+        return { rows: allRes.rows, scopeDays: null };
+    },
+
+    // 6. Conteo ligero de comandas activas hoy en cocina (Pendiente / En preparación)
+    async countActiveKitchenOrdersToday() {
+        const res = await pool.query(
+            `SELECT COUNT(*)::int AS total
+             FROM public.orders
+             WHERE is_active = TRUE
+               AND created_at::date = CURRENT_DATE
+               AND LOWER(TRIM(order_status)) IN ('pendiente', 'en preparación', 'en preparacion')`
+        );
+        return Number(res.rows[0]?.total || 0);
+    },
 };

@@ -18,6 +18,13 @@ export const DEFAULT_RESTAURANT_SETTINGS = {
   taxRate: 8,
   currencySymbol: "$",
   receiptFooter: "¡Gracias por su visita a JAMF!",
+  logoUrl: null,
+  supportName: "Soporte Técnico JAMF",
+  supportEmail: "sistemaposjamf@gmail.com",
+  themeDarkBrand: "#FFCA28",
+  themeDarkAccent: "#E74C4C",
+  themeLightBrand: "#B37700",
+  themeLightAccent: "#E74C4C",
   updatedBy: null,
   updatedAt: null,
 };

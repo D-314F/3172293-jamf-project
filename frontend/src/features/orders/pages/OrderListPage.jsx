@@ -17,6 +17,7 @@ import { OrderColumns } from "../table/OrderColumns";
 import ReportConfigModal from "../reports/components/ReportConfigModal";
 import { getOrders } from "../services/orderServices";
 import { hasPermission } from "@/features/permissions/services/permissionServices";
+import RestrictedListNotice from "@/features/permissions/components/RestrictedListNotice";
 
 // Retorna fecha local en formato YYYY-MM-DD
 function getTodayLocal() {
@@ -43,6 +44,7 @@ export default function OrderListPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [canList, setCanList] = useState(false);
   const [canCreate, setCanCreate] = useState(false);
   const [canReport, setCanReport] = useState(false);
 
@@ -52,14 +54,19 @@ export default function OrderListPage() {
   useEffect(() => {
     const fetchOrders = async () => {
       try {
-        const [data, createPerm, reportPerm] = await Promise.all([
-          getOrders(),
+        const [listPerm, createPerm, reportPerm] = await Promise.all([
+          hasPermission("list_orders"),
           hasPermission("create_orders"),
           hasPermission("report_orders"),
         ]);
-        setOrders(Array.isArray(data) ? data : []);
+        setCanList(listPerm);
         setCanCreate(createPerm);
         setCanReport(reportPerm);
+
+        if (listPerm) {
+          const data = await getOrders();
+          setOrders(Array.isArray(data) ? data : []);
+        }
       } catch (error) {
         console.error("Error al obtener las órdenes:", error);
       } finally {
@@ -189,81 +196,87 @@ export default function OrderListPage() {
 
       {/* Tabla Principal */}
       <div className="bg-[var(--color-background-inverse)] rounded-3xl border border-[var(--color-brand)]/50 shadow-2xl p-4 sm:p-6 md:p-8 overflow-hidden space-y-5">
-        {/* Barra de filtro por fecha */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--color-border)]/60">
-          <div className="flex items-center gap-2 text-small font-[var(--font-label)] text-[var(--color-brand)]">
-            <CalendarDays className="w-4 h-4" />
-            <span>
-              {selectedDate
-                ? isToday
-                  ? "Órdenes de hoy"
-                  : `Órdenes del ${new Date(selectedDate + "T00:00:00").toLocaleDateString("es-CO", { day: "2-digit", month: "long", year: "numeric" })}`
-                : "Todas las órdenes"}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Input de fecha */}
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              aria-label="Filtrar por fecha"
-              className="min-h-[48px] bg-[var(--color-surface-dark)] border border-[var(--color-border)] text-[var(--color-text-inverse)] rounded-xl px-4 py-2 text-medium font-[var(--font-label)] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)] transition"
-            />
-
-            {/* Botón ver todos */}
-            {selectedDate && (
-              <button
-                onClick={() => setSelectedDate("")}
-                className="flex items-center gap-1.5 min-h-[48px] px-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-dark)] text-[var(--color-text-muted)] text-medium font-[var(--font-label)] hover:border-[var(--color-brand)] hover:text-[var(--color-brand)] transition cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Ver todos
-              </button>
-            )}
-
-            {/* Botón volver a hoy */}
-            {!isToday && (
-              <button
-                onClick={() => setSelectedDate(getTodayLocal())}
-                className="flex items-center gap-1.5 min-h-[48px] px-4 rounded-xl border border-[var(--color-brand)]/50 bg-[var(--color-brand)]/10 text-[var(--color-brand)] text-medium font-[var(--font-label)] hover:bg-[var(--color-brand)]/20 transition cursor-pointer"
-              >
-                <CalendarDays className="w-4 h-4" />
-                Hoy
-              </button>
-            )}
-          </div>
-        </div>
-
         {loading ? (
           <p className="text-[var(--color-text-inverse)] text-center py-8 text-body">
             Cargando órdenes de la base de datos...
           </p>
-        ) : filteredOrders.length === 0 ? (
-          <div className="text-center py-12 space-y-2">
-            <CalendarDays className="w-10 h-10 text-[var(--color-brand)]/40 mx-auto" />
-            <p className="text-body text-[var(--color-text-muted)]">
-              {selectedDate
-                ? "No hay órdenes para esta fecha."
-                : "No hay órdenes registradas."}
-            </p>
-            {selectedDate && (
-              <button
-                onClick={() => setSelectedDate("")}
-                className="text-medium text-[var(--color-brand)] underline underline-offset-2 cursor-pointer"
-              >
-                Ver todas las órdenes
-              </button>
-            )}
-          </div>
+        ) : !canList ? (
+          <RestrictedListNotice resourceLabel="órdenes" />
         ) : (
-          <DataTable data={filteredOrders} columns={OrderColumns} />
+          <>
+            {/* Barra de filtro por fecha */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--color-border)]/60">
+              <div className="flex items-center gap-2 text-small font-[var(--font-label)] text-[var(--color-brand)]">
+                <CalendarDays className="w-4 h-4" />
+                <span>
+                  {selectedDate
+                    ? isToday
+                      ? "Órdenes de hoy"
+                      : `Órdenes del ${new Date(selectedDate + "T00:00:00").toLocaleDateString("es-CO", { day: "2-digit", month: "long", year: "numeric" })}`
+                    : "Todas las órdenes"}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                {/* Input de fecha */}
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  aria-label="Filtrar por fecha"
+                  className="min-h-[48px] bg-[var(--color-surface-dark)] border border-[var(--color-border)] text-[var(--color-text-inverse)] rounded-xl px-4 py-2 text-medium font-[var(--font-label)] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)] transition"
+                />
+
+                {/* Botón ver todos */}
+                {selectedDate && (
+                  <button
+                    onClick={() => setSelectedDate("")}
+                    className="flex items-center gap-1.5 min-h-[48px] px-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-dark)] text-[var(--color-text-muted)] text-medium font-[var(--font-label)] hover:border-[var(--color-brand)] hover:text-[var(--color-brand)] transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    Ver todos
+                  </button>
+                )}
+
+                {/* Botón volver a hoy */}
+                {!isToday && (
+                  <button
+                    onClick={() => setSelectedDate(getTodayLocal())}
+                    className="flex items-center gap-1.5 min-h-[48px] px-4 rounded-xl border border-[var(--color-brand)]/50 bg-[var(--color-brand)]/10 text-[var(--color-brand)] text-medium font-[var(--font-label)] hover:bg-[var(--color-brand)]/20 transition cursor-pointer"
+                  >
+                    <CalendarDays className="w-4 h-4" />
+                    Hoy
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {filteredOrders.length === 0 ? (
+              <div className="text-center py-12 space-y-2">
+                <CalendarDays className="w-10 h-10 text-[var(--color-brand)]/40 mx-auto" />
+                <p className="text-body text-[var(--color-text-muted)]">
+                  {selectedDate
+                    ? "No hay órdenes para esta fecha."
+                    : "No hay órdenes registradas."}
+                </p>
+                {selectedDate && (
+                  <button
+                    onClick={() => setSelectedDate("")}
+                    className="text-medium text-[var(--color-brand)] underline underline-offset-2 cursor-pointer"
+                  >
+                    Ver todas las órdenes
+                  </button>
+                )}
+              </div>
+            ) : (
+              <DataTable data={filteredOrders} columns={OrderColumns} />
+            )}
+          </>
         )}
       </div>
 
       {/* Sección Inferior Tipo "Track Order" */}
-      {!loading && ticketOrders.length > 0 && (
+      {!loading && canList && ticketOrders.length > 0 && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-title font-[var(--font-heading)] text-[var(--color-text-inverse)] flex items-center gap-2">

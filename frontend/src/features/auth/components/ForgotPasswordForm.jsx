@@ -1,13 +1,18 @@
 // src/features/auth/components/ForgotPasswordForm.jsx
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { ArrowLeft, Mail } from "lucide-react";
+import { ArrowLeft, Mail, Phone, ShieldCheck, Headset } from "lucide-react";
 import { Input, Button } from "@/shared";
 import { forgotPasswordSchema } from "../schemas/forgotPasswordSchema";
+import {
+  checkRecoveryChallenge,
+  requestPasswordReset,
+} from "../services/authService";
 import {
   showSuccessAlert,
   showUserErrorAlert,
 } from "@/shared/services/alertService";
+import SupportRequestModal from "./SupportRequestModal";
 
 import bf1 from "@/assets/images/bf-1.png";
 import logo from "@/assets/images/1-logo.png";
@@ -15,8 +20,12 @@ import logo from "@/assets/images/1-logo.png";
 export default function ForgotPasswordForm() {
   const navigate = useNavigate();
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [challenge, setChallenge] = useState(null);
+  const [isSupportOpen, setIsSupportOpen] = useState(false);
   const [formData, setFormData] = useState({
     email: "",
+    phone: "",
   });
 
   if (sessionStorage.getItem("token")) {
@@ -33,42 +42,103 @@ export default function ForgotPasswordForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const result = forgotPasswordSchema.safeParse(formData);
 
-    if (!result.success) {
-      const fieldErrors = {};
-      result.error.issues.forEach((issue) => {
-        fieldErrors[issue.path[0]] = issue.message;
-      });
-      setErrors(fieldErrors);
+    // Paso 1: Verificar que el correo pertenezca al restaurante y obtener pista enmascarada de teléfono
+    if (!challenge) {
+      const result = forgotPasswordSchema.safeParse({ email: formData.email });
 
-      await showUserErrorAlert({
-        title: "Correo inválido",
-        text: "Por favor, ingresa un correo electrónico válido.",
-      });
+      if (!result.success) {
+        const fieldErrors = {};
+        result.error.issues.forEach((issue) => {
+          fieldErrors[issue.path[0]] = issue.message;
+        });
+        setErrors(fieldErrors);
 
+        await showUserErrorAlert({
+          title: "Correo inválido",
+          text: "Por favor, ingresa un correo electrónico válido.",
+        });
+        return;
+      }
+
+      setErrors({});
+      const cleanEmail = result.data.email.trim();
+
+      try {
+        setSubmitting(true);
+        const challengeData = await checkRecoveryChallenge(cleanEmail);
+
+        if (challengeData.requiresPhoneChallenge) {
+          setChallenge({
+            email: challengeData.email || cleanEmail,
+            maskedPhone: challengeData.maskedPhone,
+            twoFactorEnabled: Boolean(challengeData.twoFactorEnabled),
+          });
+          return;
+        }
+
+        // Si el usuario no tiene teléfono registrado, envía el PIN directo al correo
+        const resetRes = await requestPasswordReset(cleanEmail, "");
+        sessionStorage.setItem("recoveryEmail", cleanEmail);
+        sessionStorage.setItem("recoveryPhone", "");
+        sessionStorage.setItem(
+          "recoveryRequires2FA",
+          resetRes?.twoFactorEnabled ? "true" : "false"
+        );
+
+        await showSuccessAlert({
+          title: "Código enviado",
+          text: `Enviamos un código PIN de 6 dígitos a ${cleanEmail}. Revisa tu bandeja de entrada o spam.`,
+          timer: 2600,
+        });
+
+        navigate("/verify-code");
+      } catch (error) {
+        await showUserErrorAlert({
+          title: "No se pudo continuar",
+          text:
+            error.message ||
+            "No fue posible validar el correo ingresado. Intenta de nuevo.",
+        });
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
-    setErrors({});
+    // Paso 2: Confirmar el número celular vinculado (ej. ********86) antes de enviar el correo OTP
+    const cleanDigits = formData.phone.replace(/\D/g, "");
+    if (cleanDigits.length < 7) {
+      setErrors({ phone: "Ingresa tu número de celular completo." });
+      return;
+    }
 
     try {
-      sessionStorage.setItem("recoveryEmail", result.data.email.trim());
+      setSubmitting(true);
+      const resetRes = await requestPasswordReset(challenge.email, cleanDigits);
+      sessionStorage.setItem("recoveryEmail", challenge.email);
+      sessionStorage.setItem("recoveryPhone", cleanDigits);
+      sessionStorage.setItem(
+        "recoveryRequires2FA",
+        resetRes?.twoFactorEnabled ? "true" : "false"
+      );
 
       await showSuccessAlert({
         title: "Código enviado",
-        text: "Se ha enviado el código de 6 dígitos a tu correo electrónico.",
-        timer: 2000,
+        text: `Identidad confirmada. Enviamos un código PIN de 6 dígitos a ${challenge.email}.`,
+        timer: 2600,
       });
 
       navigate("/verify-code");
     } catch (error) {
-      console.error("Error al enviar código de recuperación", error);
-
       await showUserErrorAlert({
-        title: "Error de envío",
-        text: "No se pudo enviar el código de recuperación. Por favor intenta de nuevo.",
+        title: "Verificación incorrecta",
+        text:
+          error.message ||
+          "El número de celular no coincide con el registrado en esta cuenta.",
       });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -87,11 +157,13 @@ export default function ForgotPasswordForm() {
             type="button"
             variant="secondary"
             size="sm"
-            onClick={() => navigate("/login")}
+            onClick={() =>
+              challenge ? setChallenge(null) : navigate("/login")
+            }
             className="!w-auto min-h-[48px] flex items-center gap-2"
           >
             <ArrowLeft className="w-4 h-4" />
-            Volver al login
+            {challenge ? "Cambiar correo" : "Volver al login"}
           </Button>
         </div>
 
@@ -112,31 +184,78 @@ export default function ForgotPasswordForm() {
               Recuperar Contraseña
             </h1>
             <p className="text-[var(--color-text-muted)] text-medium max-w-xs mx-auto">
-              Ingresa tu correo registrado y te enviaremos un código PIN de 6 dígitos
+              {challenge
+                ? "Confirma tu celular vinculado antes de enviar el código de seguridad"
+                : "Ingresa tu correo registrado para validar tu identidad y enviarte un código PIN"}
             </p>
           </div>
 
-          <div className="w-full">
-            <Input
-              label="Correo Electrónico"
-              htmlFor="recovery-email"
-              name="email"
-              type="email"
-              value={formData.email}
-              placeholder="ejemplo@correo.com"
-              onChange={handleChange}
-              error={errors.email}
-            />
-          </div>
+          {!challenge ? (
+            <div className="w-full">
+              <Input
+                label="Correo Electrónico"
+                htmlFor="recovery-email"
+                name="email"
+                type="email"
+                value={formData.email}
+                placeholder="ejemplo@correo.com"
+                onChange={handleChange}
+                error={errors.email}
+              />
+            </div>
+          ) : (
+            <div className="w-full space-y-3">
+              <div className="p-3.5 rounded-2xl bg-[var(--color-surface-dark)] border border-[var(--color-brand)]/35 space-y-1">
+                <p className="text-caption font-bold uppercase tracking-wider text-[var(--color-brand)] flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4" />
+                  Verificación por teléfono vinculado
+                </p>
+                <p className="text-small text-[var(--color-text-inverse)] leading-snug">
+                  ¿Tu celular registrado termina en{" "}
+                  <strong className="text-[var(--color-brand)]">
+                    {challenge.maskedPhone}
+                  </strong>
+                  ? Escribe el número completo para enviarte el código al correo.
+                </p>
+              </div>
+
+              <Input
+                label="Confirma tu número celular completo"
+                htmlFor="recovery-phone"
+                name="phone"
+                type="tel"
+                value={formData.phone}
+                placeholder="Ej: 3178662186"
+                onChange={handleChange}
+                error={errors.phone}
+              />
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => setIsSupportOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-small text-[var(--color-text-muted)] hover:text-[var(--color-brand)] hover:underline cursor-pointer min-h-[48px] px-2"
+                >
+                  <Headset className="w-4 h-4" />
+                  ¿Ya no tienes acceso a ese número? Contacta a Asistencia
+                </button>
+              </div>
+            </div>
+          )}
 
           <Button
             type="submit"
             variant="primary"
             size="md"
+            disabled={submitting}
             className="w-full min-h-[48px] mt-1 flex items-center justify-center gap-2"
           >
-            <Mail className="w-4 h-4" />
-            Enviar código de recuperación
+            {challenge ? <Phone className="w-4 h-4" /> : <Mail className="w-4 h-4" />}
+            {submitting
+              ? "Verificando..."
+              : challenge
+              ? "Confirmar teléfono y enviar PIN"
+              : "Continuar"}
           </Button>
 
           <div className="w-full text-center text-medium pt-3 border-t border-[var(--color-brand)]/20">
@@ -152,6 +271,11 @@ export default function ForgotPasswordForm() {
           </div>
         </form>
       </div>
+
+      <SupportRequestModal
+        isOpen={isSupportOpen}
+        onClose={() => setIsSupportOpen(false)}
+      />
     </div>
   );
 }

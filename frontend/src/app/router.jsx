@@ -35,6 +35,7 @@ const EditOrderPage = lazy(() => import("@/features/orders/pages/EditOrderPage")
 const ViewOrderPage = lazy(() => import("@/features/orders/pages/ViewOrderPage"));
 const KitchenDisplayPage = lazy(() => import("@/features/orders/pages/KitchenDisplayPage"));
 const CashRegisterPage = lazy(() => import("@/features/orders/pages/CashRegisterPage"));
+const TablesManagementPage = lazy(() => import("@/features/orders/pages/TablesManagementPage"));
 
 const PermissionPage = lazy(() => import("@/features/permissions/pages/PermissionPage"));
 const ViewMenuPage = lazy(() => import("@/features/menu/pages/ViewMenuPage"));
@@ -128,6 +129,7 @@ const router = createBrowserRouter([
       { path: "OrderForm", element: withSuspense(<OrderForm />) },
       { path: "kitchen", element: withSuspense(<KitchenDisplayPage />) },
       { path: "cash-register", element: withSuspense(<CashRegisterPage />) },
+      { path: "tables", element: withSuspense(<TablesManagementPage />) },
     ],
   },
 ]);

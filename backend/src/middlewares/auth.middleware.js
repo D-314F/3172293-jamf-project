@@ -10,9 +10,14 @@ const authenticateToken = (req, res, next) => {
 
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        if (decoded?.purpose === "2fa_login") {
+            return res.status(401).json({
+                error: "Debes completar la verificación de dos pasos (2FA) antes de acceder.",
+            });
+        }
         req.user = decoded;
         next();
-    } catch (err) {
+    } catch {
         return res.status(401).json({ error: "Token inválido o expirado" });
     }
 };

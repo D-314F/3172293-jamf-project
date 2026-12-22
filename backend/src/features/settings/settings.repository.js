@@ -22,6 +22,16 @@ export const settingsRepository = {
                 updated_by VARCHAR(120),
                 updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
+            ALTER TABLE public.restaurant_settings
+                ADD COLUMN IF NOT EXISTS logo_url TEXT;
+            ALTER TABLE public.restaurant_settings
+                ADD COLUMN IF NOT EXISTS support_name VARCHAR(120) NOT NULL DEFAULT 'Soporte Técnico JAMF',
+                ADD COLUMN IF NOT EXISTS support_email VARCHAR(160) NOT NULL DEFAULT 'sistemaposjamf@gmail.com';
+            ALTER TABLE public.restaurant_settings
+                ADD COLUMN IF NOT EXISTS theme_dark_brand VARCHAR(7) NOT NULL DEFAULT '#FFCA28',
+                ADD COLUMN IF NOT EXISTS theme_dark_accent VARCHAR(7) NOT NULL DEFAULT '#E74C4C',
+                ADD COLUMN IF NOT EXISTS theme_light_brand VARCHAR(7) NOT NULL DEFAULT '#B37700',
+                ADD COLUMN IF NOT EXISTS theme_light_accent VARCHAR(7) NOT NULL DEFAULT '#E74C4C';
         `);
         await pool.query(`
             INSERT INTO public.restaurant_settings (id)
@@ -54,7 +64,14 @@ export const settingsRepository = {
                  tax_rate = $9,
                  currency_symbol = $10,
                  receipt_footer = $11,
-                 updated_by = $12,
+                 logo_url = $12,
+                 support_name = $13,
+                 support_email = $14,
+                 theme_dark_brand = $15,
+                 theme_dark_accent = $16,
+                 theme_light_brand = $17,
+                 theme_light_accent = $18,
+                 updated_by = $19,
                  updated_at = CURRENT_TIMESTAMP
              WHERE id = 1
              RETURNING *`,
@@ -70,6 +87,13 @@ export const settingsRepository = {
                 payload.taxRate,
                 payload.currencySymbol,
                 payload.receiptFooter,
+                payload.logoUrl || null,
+                payload.supportName,
+                payload.supportEmail,
+                payload.themeDarkBrand,
+                payload.themeDarkAccent,
+                payload.themeLightBrand,
+                payload.themeLightAccent,
                 payload.updatedBy || null,
             ]
         );

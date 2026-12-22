@@ -9,11 +9,13 @@ import {
 import { getProviders } from "../services/providerServices";
 import ReportConfigModal from "../reports/components/ReportConfigModal";
 import { hasPermission } from "@/features/permissions/services/permissionServices";
+import RestrictedListNotice from "@/features/permissions/components/RestrictedListNotice";
 
 export default function ProviderListPage() {
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [providers, setProviders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [canList, setCanList] = useState(false);
   const [canCreate, setCanCreate] = useState(false);
   const [canReport, setCanReport] = useState(false);
   const [canView, setCanView] = useState(false);
@@ -25,19 +27,24 @@ export default function ProviderListPage() {
   useEffect(() => {
     const fetchProviders = async () => {
       try {
-        const [data, createPerm, reportPerm, viewPerm, editPerm] =
+        const [listPerm, createPerm, reportPerm, viewPerm, editPerm] =
           await Promise.all([
-            getProviders(),
+            hasPermission("list_providers"),
             hasPermission("create_providers"),
             hasPermission("report_providers"),
             hasPermission("view_providers"),
             hasPermission("update_providers"),
           ]);
-        setProviders(Array.isArray(data) ? data : []);
+        setCanList(listPerm);
         setCanCreate(createPerm);
         setCanReport(reportPerm);
         setCanView(viewPerm);
         setCanEdit(editPerm);
+
+        if (listPerm) {
+          const data = await getProviders();
+          setProviders(Array.isArray(data) ? data : []);
+        }
       } catch (error) {
         console.error("Error al obtener proveedores:", error);
       } finally {
@@ -133,88 +140,92 @@ export default function ProviderListPage() {
       </div>
 
       <div className="bg-[var(--color-background-inverse)] rounded-3xl border border-[var(--color-brand)]/50 shadow-2xl p-4 sm:p-6 md:p-8 space-y-5 overflow-hidden">
-        {/* Barra de Filtros Rápidos */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--color-border)]/60">
-          <div className="flex items-center gap-2 text-small font-[var(--font-label)] text-[var(--color-brand)]">
-            <Filter className="w-4 h-4" />
-            <span>Filtros rápidos de proveedores:</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="relative flex items-center">
-              <select
-                value={docTypeFilter}
-                onChange={(e) => setDocTypeFilter(e.target.value)}
-                aria-label="Filtrar por tipo de documento"
-                style={{
-                  WebkitAppearance: "none",
-                  MozAppearance: "none",
-                  appearance: "none",
-                }}
-                className="min-h-[48px] bg-[var(--color-surface-dark)] border border-[var(--color-border)] text-[var(--color-text-inverse)] rounded-xl pl-3.5 pr-10 py-2 text-medium font-[var(--font-label)] appearance-none whitespace-nowrap cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)] transition"
-              >
-                <option value="ALL">Documento: Todos</option>
-                <option value="NIT">Documento: NIT</option>
-                <option value="CC">Documento: Cédula (CC)</option>
-                <option value="CE">Documento: Extranjería (CE)</option>
-                <option value="PEP">Documento: PEP</option>
-                <option value="PAS">Documento: Pasaporte</option>
-              </select>
-              <div className="absolute right-4 pointer-events-none text-[var(--color-text-inverse)] flex items-center justify-center opacity-70">
-                <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M7 10l5 5 5-5z" />
-                </svg>
-              </div>
-            </div>
-
-            <div className="relative flex items-center">
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                aria-label="Filtrar por estado"
-                style={{
-                  WebkitAppearance: "none",
-                  MozAppearance: "none",
-                  appearance: "none",
-                }}
-                className="min-h-[48px] bg-[var(--color-surface-dark)] border border-[var(--color-border)] text-[var(--color-text-inverse)] rounded-xl pl-3.5 pr-10 py-2 text-medium font-[var(--font-label)] appearance-none whitespace-nowrap cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)] transition"
-              >
-                <option value="ALL">Estado: Todos</option>
-                <option value="ACTIVE">Estado: Activo</option>
-                <option value="INACTIVE">Estado: Inactivo</option>
-              </select>
-              <div className="absolute right-4 pointer-events-none text-[var(--color-text-inverse)] flex items-center justify-center opacity-70">
-                <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M7 10l5 5 5-5z" />
-                </svg>
-              </div>
-            </div>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDocTypeFilter("ALL");
-                  setStatusFilter("ALL");
-                }}
-                className="inline-flex items-center gap-1.5 min-h-[48px] px-4 py-2 rounded-xl text-medium font-medium text-[var(--color-brand)] bg-[var(--color-brand)]/10 hover:bg-[var(--color-brand)]/20 border border-[var(--color-brand)]/30 transition cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Limpiar filtros
-              </button>
-            )}
-          </div>
-        </div>
-
         {loading ? (
           <p className="text-[var(--color-text-inverse)] text-center py-8 text-body">
             Cargando proveedores de la base de datos...
           </p>
+        ) : !canList ? (
+          <RestrictedListNotice resourceLabel="proveedores" />
         ) : (
-          <DataTable
-            data={filteredAndSortedProviders}
-            columns={columns}
-          />
+          <>
+            {/* Barra de Filtros Rápidos */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--color-border)]/60">
+              <div className="flex items-center gap-2 text-small font-[var(--font-label)] text-[var(--color-brand)]">
+                <Filter className="w-4 h-4" />
+                <span>Filtros rápidos de proveedores:</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="relative flex items-center">
+                  <select
+                    value={docTypeFilter}
+                    onChange={(e) => setDocTypeFilter(e.target.value)}
+                    aria-label="Filtrar por tipo de documento"
+                    style={{
+                      WebkitAppearance: "none",
+                      MozAppearance: "none",
+                      appearance: "none",
+                    }}
+                    className="min-h-[48px] bg-[var(--color-surface-dark)] border border-[var(--color-border)] text-[var(--color-text-inverse)] rounded-xl pl-3.5 pr-10 py-2 text-medium font-[var(--font-label)] appearance-none whitespace-nowrap cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)] transition"
+                  >
+                    <option value="ALL">Documento: Todos</option>
+                    <option value="NIT">Documento: NIT</option>
+                    <option value="CC">Documento: Cédula (CC)</option>
+                    <option value="CE">Documento: Extranjería (CE)</option>
+                    <option value="PEP">Documento: PEP</option>
+                    <option value="PAS">Documento: Pasaporte</option>
+                  </select>
+                  <div className="absolute right-4 pointer-events-none text-[var(--color-text-inverse)] flex items-center justify-center opacity-70">
+                    <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M7 10l5 5 5-5z" />
+                    </svg>
+                  </div>
+                </div>
+
+                <div className="relative flex items-center">
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    aria-label="Filtrar por estado"
+                    style={{
+                      WebkitAppearance: "none",
+                      MozAppearance: "none",
+                      appearance: "none",
+                    }}
+                    className="min-h-[48px] bg-[var(--color-surface-dark)] border border-[var(--color-border)] text-[var(--color-text-inverse)] rounded-xl pl-3.5 pr-10 py-2 text-medium font-[var(--font-label)] appearance-none whitespace-nowrap cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)] transition"
+                  >
+                    <option value="ALL">Estado: Todos</option>
+                    <option value="ACTIVE">Estado: Activo</option>
+                    <option value="INACTIVE">Estado: Inactivo</option>
+                  </select>
+                  <div className="absolute right-4 pointer-events-none text-[var(--color-text-inverse)] flex items-center justify-center opacity-70">
+                    <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M7 10l5 5 5-5z" />
+                    </svg>
+                  </div>
+                </div>
+
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDocTypeFilter("ALL");
+                      setStatusFilter("ALL");
+                    }}
+                    className="inline-flex items-center gap-1.5 min-h-[48px] px-4 py-2 rounded-xl text-medium font-medium text-[var(--color-brand)] bg-[var(--color-brand)]/10 hover:bg-[var(--color-brand)]/20 border border-[var(--color-brand)]/30 transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    Limpiar filtros
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <DataTable
+              data={filteredAndSortedProviders}
+              columns={columns}
+            />
+          </>
         )}
       </div>
 

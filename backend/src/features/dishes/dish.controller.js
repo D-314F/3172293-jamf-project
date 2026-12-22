@@ -11,6 +11,17 @@ export const dishController = {
         }
     },
 
+    async getTrending(req, res) {
+        try {
+            const { limit, days } = req.query || {};
+            const data = await dishService.getTrendingDishes({ limit, days });
+            return res.status(200).json(data);
+        } catch (err) {
+            console.error("ERROR AL OBTENER TENDENCIAS:", err.message);
+            return res.status(err.statusCode || 500).json({ error: err.message });
+        }
+    },
+
     async getById(req, res) {
         try {
             const { id } = req.params;
