@@ -1,9 +1,9 @@
-# JAMF — Sistema de Gestión Gastronómica POS (v1.0.0)
+# JAMF — Sistema de Gestión Gastronómica POS (v2.0.0)
 
-Sistema integral de Punto de Venta (**POS Marca Blanca / White-Label**) diseñado para la operación en tiempo real de restaurantes, cafeterías y negocios gastronómicos. Combina toma de comandas sobre mapa 2D de mesas, pantalla de cocina en vivo (**KDS**), arqueo y cierre **multicaja** con aislamiento financiero por cajero, control transaccional de inventario y control de acceso basado en roles y permisos (**RBAC**).
+Sistema integral de Punto de Venta (**POS Marca Blanca / White-Label**) diseñado para la operación en tiempo real de restaurantes, cafeterías y negocios gastronómicos. Combina toma de comandas sobre mapa 2D de mesas, pantalla de cocina en vivo (**KDS**), arqueo y cierre **multicaja** con aislamiento financiero por cajero, control transaccional de inventario, autenticación en dos pasos (**2FA TOTP**), recuperación real por correo (**SMTP**) y personalización total de marca y colores (**Claro / Oscuro**).
 
 - **Despliegue Frontend (Producción):** [https://jamf-project.pages.dev](https://jamf-project.pages.dev)
-- **Versión actual:** `1.0.0`
+- **Versión actual:** `2.0.0`
 - **Licencia:** [MIT](./LICENSE)
 
 ---
@@ -23,10 +23,14 @@ Sistema integral de Punto de Venta (**POS Marca Blanca / White-Label**) diseñad
 
 ## Módulos y Características Principales
 
-### 1. Seguridad, Autenticación y RBAC Granular
+### 1. Seguridad, Autenticación, 2FA y RBAC Granular
 - Autenticación mediante **JWT** (`jsonwebtoken`) y contraseñas cifradas con **`bcrypt`**.
+- **Autenticación en Dos Pasos (2FA TOTP):** vinculación mediante código **QR** compatible con apps autenticadoras estándar (Google Authenticator / Authy) y desafío de teléfono enmascarado.
+- **Recuperación Real de Contraseña:** envío de códigos **OTP** de 6 dígitos hasheados mediante **SMTP** (`nodemailer`).
+- **Centro de Asistencia en Login:** modal estructurado para enviar tickets directamente al correo de soporte configurado por el negocio.
 - **Protección contra fuerza bruta:** bloqueo automático de cuenta por 10 minutos tras 3 intentos fallidos consecutivos, con desbloqueo automático al expirar la ventana.
-- **Control de Acceso Basado en Roles y Permisos (`RBAC`):** asignación dinámica de grupos (`Administrador`, `Cajero`, `Mesero`, `Cocinero`, etc.) y permisos individuales por acción (`*.view`, `*.create`, `*.edit`, `*.delete`) validados tanto en UI como en middlewares de Express.
+- **Control de Acceso Basado en Roles y Permisos (`RBAC`):** permisos granulares desacoplados (`list`, `create`, `edit`, `delete`, `report`) e inmunidad de superusuario validados tanto en UI como en middlewares de Express.
+- **Perfil de Usuario:** recorte circular interactivo para fotografía de avatar.
 - Validación estricta de esquemas con **`Joi`** en el backend y **`Zod`** en el frontend.
 
 ### 2. Menú Digital Resiliente y Catálogo de Platillos
@@ -34,10 +38,10 @@ Sistema integral de Punto de Venta (**POS Marca Blanca / White-Label**) diseñad
 - **Prevención de duplicados:** índice único normalizado (`LOWER(TRIM(dish_name))`) con respuesta `409 Conflict`.
 - **Resiliencia de red:** control de *timeouts* con pantalla de reconexión y *placeholders* automáticos cuando una imagen externa o local no está disponible.
 
-### 3. Mapa 2D Interactivo de Pisos y Mesas
-- Distribución visual por pisos/zonas con indicadores en vivo de mesas libres y ocupadas.
+### 3. Mapa 2D Interactivo de Pisos, Mesas y Mega-Menu
+- **Mega-Menu en Navbar:** barra fija con tendencias reales de platillos basadas en órdenes pagadas, acceso directo al menú, sección administrativa separada y alertas operativas compactas.
+- **Gestión de Mesas y Pisos:** módulo administrativo con planos/imágenes de fondo por piso, validación estricta de nombres y duplicados, y selector móvil/tablet optimizado para toma de comandas con selección de mesa por pasos y barra de carrito acoplada.
 - Soporte para modalidades de atención **En Sala**, **Para Llevar** y **Domicilio**.
-- Edición estructural del plano (agregar, renombrar o reubicar mesas y pisos) restringida exclusivamente al rol **Administrador**.
 
 ### 4. Comandas y Control Transaccional de Stock
 - Creación y edición de órdenes multi-platillo con notas específicas para cocina.
@@ -57,9 +61,10 @@ Sistema integral de Punto de Venta (**POS Marca Blanca / White-Label**) diseñad
   - *Anti-doble cobro:* bloqueo atómico en PostgreSQL (`409 Conflict`) si dos cajas intentan cobrar la misma orden simultáneamente.
 
 ### 7. Configuración Marca Blanca — White-Label (`/dashboard/settings`)
-- Panel exclusivo para Administradores con **vista previa en tiempo real de tirilla térmica de 80 mm**.
-- Parametrización en base de datos sin tocar código: nombre comercial, eslogan, NIT/identificación fiscal, régimen tributario, dirección, teléfono, prefijo de numeración, etiqueta y porcentaje de impuesto, símbolo de moneda y pie de tirilla.
-- Integrado dinámicamente con el modal de pago, descarga de comprobante PDF (`jsPDF`), impresión térmica directa, `Home` y `Footer`.
+- Panel exclusivo para Administradores organizado en **3 pestañas MD3** (*Negocio y Soporte*, *Tirilla e Impuestos* y *Colores del POS*) con **vista previa en tiempo real de tirilla térmica de 80 mm**.
+- **Identidad y Colores Dinámicos:** logotipo personalizado en Navbar, colores independientes para **Modo Oscuro y Modo Claro** con autocompletado por nombre en español / HEX / RGB y validación de contraste **WCAG 3:1**.
+- Parametrización en base de datos sin tocar código: nombre comercial, eslogan, NIT/identificación fiscal, régimen tributario, dirección, teléfono, responsable/correo de soporte, prefijo de numeración, etiqueta y porcentaje de impuesto, símbolo de moneda y pie de tirilla.
+- Integrado dinámicamente con el modal de pago, descarga de comprobante PDF (`jsPDF`), impresión térmica directa, `Home`, `Login` y `Footer`.
 
 ### 8. Inventario, Proveedores y Reportes Corporativos
 - Gestión completa de proveedores e insumos con estados automáticos (`Disponible` / `Agotado`).
@@ -185,13 +190,14 @@ Scripts adicionales en `frontend/`:
 
 ## Migraciones de Base de Datos
 
-Crea la base de datos `jamf_db` en PostgreSQL y ejecuta en orden los scripts de `backend/database/migrations/` (`0001_create_users_table.sql` hasta `0029_create_restaurant_settings.sql`).
+Crea la base de datos `jamf_db` en PostgreSQL y ejecuta en orden los scripts de `backend/database/migrations/` (`0001_create_users_table.sql` hasta `0035_add_whitelabel_colors.sql`).
 
-Notas sobre las migraciones recientes de la versión `1.0.0`:
-- `0026_create_restaurant_tables.sql`: catálogo de pisos y mesas 2D.
-- `0027_unique_dish_name.sql`: depuración de platillos duplicados e índice único `idx_dishes_unique_name` (ejecutar manualmente en bases de datos existentes antes o durante el despliegue).
-- `0028_create_cash_shifts.sql`: tablas `cash_registers`, `cash_shifts` y columnas `cash_shift_id` / `paid_at` en `orders` (cuenta además con verificación idempotente automática al iniciar el módulo).
-- `0029_create_restaurant_settings.sql`: tabla singleton `restaurant_settings` para configuración Marca Blanca (también auto-verificada de forma idempotente por el backend).
+Notas sobre las migraciones recientes (`v1.0.0` -> `v2.0.0`):
+- `0026_create_restaurant_tables.sql` y `0030_add_floor_background_image.sql`: catálogo de pisos, mesas 2D e imágenes de fondo por piso.
+- `0027_unique_dish_name.sql`: depuración de platillos duplicados e índice único `idx_dishes_unique_name`.
+- `0028_create_cash_shifts.sql`: tablas `cash_registers`, `cash_shifts` y columnas `cash_shift_id` / `paid_at` en `orders`.
+- `0029_create_restaurant_settings.sql`, `0031_add_restaurant_logo.sql`, `0033_add_support_contact_settings.sql` y `0035_add_whitelabel_colors.sql`: tabla singleton `restaurant_settings` con logotipo, contacto de soporte y paleta White-Label Claro/Oscuro.
+- `0032_password_reset_codes.sql` y `0034_add_2fa_and_recovery_phone.sql`: recuperación de contraseña por OTP SMTP y autenticación en dos pasos (2FA TOTP).
 
 ---
 
@@ -219,7 +225,7 @@ Notas sobre las migraciones recientes de la versión `1.0.0`:
 ## Flujo de Trabajo Git y Despliegue
 
 El proyecto sigue un flujo organizado por ramas protegidas:
-- **`main`**: rama estable de producción (`v1.0.0`).
+- **`main`**: rama estable de producción (`v2.0.0`).
 - **`dev`**: rama principal de integración continua donde convergen las nuevas funcionalidades probadas.
 - **`feat/*`, `fix/*`, `docs/*`**: ramas de trabajo específicas integradas hacia `dev` mediante Pull Request con verificación automática de build en **Cloudflare Pages** (configurado con directorio raíz `frontend`, comando `npm run build` y salida `dist`).
 
