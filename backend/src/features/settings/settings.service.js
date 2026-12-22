@@ -1,5 +1,19 @@
 import { settingsRepository } from "./settings.repository.js";
 
+const HEX_COLOR_REGEX = /^#[0-9A-F]{6}$/;
+
+function normalizeHexColor(raw, fallback, fieldLabel) {
+    const clean = String(raw ?? fallback).trim().toUpperCase();
+    if (!HEX_COLOR_REGEX.test(clean)) {
+        const err = new Error(
+            `El color de "${fieldLabel}" debe estar en formato HEX válido (#RRGGBB).`
+        );
+        err.statusCode = 400;
+        throw err;
+    }
+    return clean;
+}
+
 function mapRow(row) {
     if (!row) {
         return {
@@ -17,6 +31,10 @@ function mapRow(row) {
             logoUrl: null,
             supportName: "Soporte Técnico JAMF",
             supportEmail: "sistemaposjamf@gmail.com",
+            themeDarkBrand: "#FFCA28",
+            themeDarkAccent: "#E74C4C",
+            themeLightBrand: "#B37700",
+            themeLightAccent: "#E74C4C",
             updatedBy: null,
             updatedAt: null,
         };
@@ -37,6 +55,10 @@ function mapRow(row) {
         logoUrl: row.logo_url || null,
         supportName: row.support_name || "Soporte Técnico JAMF",
         supportEmail: row.support_email || "sistemaposjamf@gmail.com",
+        themeDarkBrand: row.theme_dark_brand || "#FFCA28",
+        themeDarkAccent: row.theme_dark_accent || "#E74C4C",
+        themeLightBrand: row.theme_light_brand || "#B37700",
+        themeLightAccent: row.theme_light_accent || "#E74C4C",
         updatedBy: row.updated_by || null,
         updatedAt: row.updated_at || null,
     };
@@ -141,6 +163,27 @@ export const settingsService = {
             throw err;
         }
 
+        const themeDarkBrand = normalizeHexColor(
+            body.themeDarkBrand,
+            current.themeDarkBrand,
+            "Marca Principal (Modo Oscuro)"
+        );
+        const themeDarkAccent = normalizeHexColor(
+            body.themeDarkAccent,
+            current.themeDarkAccent,
+            "Acento Secundario (Modo Oscuro)"
+        );
+        const themeLightBrand = normalizeHexColor(
+            body.themeLightBrand,
+            current.themeLightBrand,
+            "Marca Principal (Modo Claro)"
+        );
+        const themeLightAccent = normalizeHexColor(
+            body.themeLightAccent,
+            current.themeLightAccent,
+            "Acento Secundario (Modo Claro)"
+        );
+
         const updated = await settingsRepository.updateSettings({
             restaurantName,
             tagline,
@@ -156,6 +199,10 @@ export const settingsService = {
             logoUrl,
             supportName,
             supportEmail,
+            themeDarkBrand,
+            themeDarkAccent,
+            themeLightBrand,
+            themeLightAccent,
             updatedBy,
         });
 
